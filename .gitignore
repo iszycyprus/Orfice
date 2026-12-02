@@ -1,0 +1,10 @@
+node_modules
+.next
+.test-dist
+.env*
+!.env.example
+functions/lib
+.firebase
+*.log
+tsconfig.tsbuildinfo
+.DS_Store

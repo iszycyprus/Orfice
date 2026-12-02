@@ -1,0 +1,309 @@
+import { httpsCallable } from "firebase/functions";
+import { auth, functions } from "./client";
+
+function callable<T, R>(name: string) {
+  if (process.env.NEXT_PUBLIC_BACKEND_MODE === "functions") {
+    if (!functions) throw new Error("Firebase Functions is not configured.");
+    const fn = httpsCallable<T, R>(functions, name);
+    return async (input: T) => (await fn(input)).data;
+  }
+
+  return async (input: T): Promise<R> => {
+    const user = auth?.currentUser;
+    if (!user) throw new Error("Sign in is required.");
+    const idToken = await user.getIdToken();
+    const res = await fetch(`/api/actions/${name}`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${idToken}`,
+      },
+      body: JSON.stringify(input ?? {}),
+    });
+    const payload = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(payload?.error?.message || "Request failed.");
+    }
+    return payload.data as R;
+  };
+}
+
+export async function createOrganization(input: {
+  name: string; slug: string; industry?: string; size?: string; ownerEmail?: string;
+}) {
+  return callable<typeof input, { organizationId: string; ownerEmail?: string; setupLink?: string }>("createOrganization")(input);
+}
+
+export async function createDepartment(input: {
+  organizationId: string; name: string; code?: string; description?: string;
+}) {
+  return callable<typeof input, { departmentId: string }>("createDepartment")(input);
+}
+
+export async function inviteMember(input: {
+  organizationId: string; email: string; role: string; departmentId?: string; jobTitle?: string;
+}) {
+  return callable<typeof input, { invitationId: string; inviteUrl?: string; emailSent?: boolean }>("inviteMember")(input);
+}
+
+export async function listOrganizationInvitations(input: { organizationId: string }) {
+  return callable<typeof input, {
+    invitations: Array<{ id: string; email: string; role: string; jobTitle: string; departmentId: string | null }>;
+  }>("listOrganizationInvitations")(input);
+}
+
+export async function provisionMember(input: {
+  organizationId: string;
+  email: string;
+  displayName: string;
+  role: string;
+  departmentId?: string;
+  jobTitle?: string;
+  temporaryPassword?: string;
+}) {
+  return callable<typeof input, { uid: string; email: string; createdNewAuthUser: boolean; setupLink?: string }>(
+    "provisionMember"
+  )(input);
+}
+
+export async function acceptInvitation(input: { token: string }) {
+  return callable<typeof input, { organizationId: string }>("acceptInvitation")(input);
+}
+
+
+export async function manageMember(input: { organizationId: string; memberUid: string; action: "suspend" | "reinstate" | "change_role" | "assign_department"; role?: string; departmentId?: string | null }) {
+  return callable<typeof input, { success: boolean }>("manageMember")(input);
+}
+export async function revokeInvitation(input: { organizationId: string; invitationId: string }) {
+  return callable<typeof input, { success: boolean }>("revokeInvitation")(input);
+}
+export async function updateMyProfile(input: {
+  displayName: string; phone?: string; photoURL?: string; photoPublicId?: string;
+}) {
+  return callable<typeof input, { success: boolean; photoURL?: string }>("updateMyProfile")(input);
+}
+export async function updateMemberPhoto(input: {
+  organizationId: string; memberUid: string; photoURL: string; photoPublicId?: string;
+}) {
+  return callable<typeof input, { photoURL: string }>("updateMemberPhoto")(input);
+}
+
+
+export type TaskPriority = "low" | "normal" | "high" | "urgent";
+export async function createTask(input: {
+  organizationId: string; title: string; description?: string;
+  assigneeUids: string[]; departmentId?: string; projectId?: string;
+  milestoneId?: string; recurringInterval?: "none" | "daily" | "weekly" | "monthly";
+  dueAt?: string; priority: TaskPriority;
+}) {
+  return callable<typeof input, { taskId: string }>("createTask")(input);
+}
+export async function reassignTask(input: { organizationId: string; taskId: string; assigneeUids: string[] }) {
+  return callable<typeof input, { success: boolean }>("reassignTask")(input);
+}
+export async function addTaskComment(input: { organizationId: string; taskId: string; body: string }) {
+  return callable<typeof input, { commentId: string }>("addTaskComment")(input);
+}
+export async function createBranch(input: {
+  organizationId: string; name: string; location: string; address?: string; isHeadquarters?: boolean;
+}) {
+  return callable<typeof input, { branchId: string }>("createBranch")(input);
+}
+export async function updateMemberEmployment(input: {
+  organizationId: string; memberUid: string; branchId?: string | null;
+  managerUid?: string | null; employmentType?: string; jobTitle?: string; note?: string;
+}) {
+  return callable<typeof input, { success: boolean }>("updateMemberEmployment")(input);
+}
+export async function offboardMember(input: {
+  organizationId: string; memberUid: string; exitReason: string; exitDate?: string;
+}) {
+  return callable<typeof input, { success: boolean }>("offboardMember")(input);
+}
+export async function addMemberDocument(input: {
+  organizationId: string; memberUid: string; title: string; category?: string; url: string; publicId?: string;
+}) {
+  return callable<typeof input, { documentId: string }>("addMemberDocument")(input);
+}
+export async function createProject(input: {
+  organizationId: string; name: string; description?: string; managerUid?: string;
+  departmentId?: string; memberUids?: string[]; status?: string; health?: string;
+  startDate?: string; targetDate?: string; budget?: number;
+}) {
+  return callable<typeof input, { projectId: string }>("createProject")(input);
+}
+export async function updateProject(input: {
+  organizationId: string; projectId: string; name?: string; description?: string;
+  status?: string; health?: string; managerUid?: string; memberUids?: string[];
+  budget?: number; spent?: number;
+}) {
+  return callable<typeof input, { success: boolean }>("updateProject")(input);
+}
+export async function createMilestone(input: {
+  organizationId: string; projectId: string; title: string; description?: string; dueAt?: string;
+}) {
+  return callable<typeof input, { milestoneId: string }>("createMilestone")(input);
+}
+export async function updateMilestone(input: {
+  organizationId: string; projectId: string; milestoneId: string; status: "open" | "in_progress" | "completed";
+}) {
+  return callable<typeof input, { success: boolean }>("updateMilestone")(input);
+}
+export async function addProjectRisk(input: {
+  organizationId: string; projectId: string; title: string; severity?: string; mitigation?: string;
+}) {
+  return callable<typeof input, { riskId: string }>("addProjectRisk")(input);
+}
+export async function addProjectComment(input: { organizationId: string; projectId: string; body: string }) {
+  return callable<typeof input, { commentId: string }>("addProjectComment")(input);
+}
+export async function clockIn(input: { organizationId: string; location?: string; note?: string }) {
+  return callable<typeof input, { attendanceId: string }>("clockIn")(input);
+}
+export async function clockOut(input: { organizationId: string }) {
+  return callable<typeof input, { attendanceId: string; durationMinutes: number }>("clockOut")(input);
+}
+export async function createLeaveRequest(input: {
+  organizationId: string; category: string; startDate: string; endDate: string; reason: string;
+}) {
+  return callable<typeof input, { leaveId: string }>("createLeaveRequest")(input);
+}
+export async function reviewLeaveRequest(input: {
+  organizationId: string; leaveId: string; decision: "approve" | "reject"; note?: string;
+}) {
+  return callable<typeof input, { status: string }>("reviewLeaveRequest")(input);
+}
+export async function submitExpenseClaim(input: {
+  organizationId: string; title: string; category?: string; amount: number;
+  projectId?: string; departmentId?: string; description?: string;
+  receiptUrl?: string; receiptPublicId?: string; receiptFileName?: string;
+}) {
+  return callable<typeof input, { expenseId: string }>("submitExpenseClaim")(input);
+}
+export async function reviewExpenseClaim(input: {
+  organizationId: string; expenseId: string; decision: "approve" | "reject"; note?: string;
+}) {
+  return callable<typeof input, { status: string }>("reviewExpenseClaim")(input);
+}
+export async function createReportSchedule(input: {
+  organizationId: string; name: string; dataset: string; frequency: string; format: string; recipientEmail: string;
+}) {
+  return callable<typeof input, { scheduleId: string }>("createReportSchedule")(input);
+}
+export async function deleteReportSchedule(input: { organizationId: string; scheduleId: string }) {
+  return callable<typeof input, { success: boolean }>("deleteReportSchedule")(input);
+}
+export async function createModuleRecord(input: {
+  organizationId: string; kind: string; record: Record<string, unknown>;
+}) {
+  return callable<typeof input, { id: string }>("createModuleRecord")(input);
+}
+export async function updateModuleRecordStatus(input: {
+  organizationId: string; kind: string; recordId: string; patch: Record<string, unknown>;
+}) {
+  return callable<typeof input, { success: boolean }>("updateModuleRecordStatus")(input);
+}
+export async function createOrgDocument(input: {
+  organizationId: string; title: string; category?: string; url: string; publicId?: string;
+}) {
+  return callable<typeof input, { documentId: string }>("createOrgDocument")(input);
+}
+export async function addOrgDocumentVersion(input: {
+  organizationId: string; documentId: string; url: string; publicId?: string; note?: string;
+}) {
+  return callable<typeof input, { version: number }>("addOrgDocumentVersion")(input);
+}
+export async function upsertInventoryItem(input: {
+  organizationId: string; sku: string; name: string; warehouse?: string; quantity: number; reorderLevel: number;
+}) {
+  return callable<typeof input, { itemId: string }>("upsertInventoryItem")(input);
+}
+export async function adjustInventoryStock(input: {
+  organizationId: string; itemId: string; delta: number; reason?: string;
+}) {
+  return callable<typeof input, { quantity: number }>("adjustInventoryStock")(input);
+}
+export async function runAutomationRules(input: { organizationId: string }) {
+  return callable<typeof input, {
+    executed: number; overdueCount: number; lowStockCount: number; pendingApprovals: number;
+  }>("runAutomationRules")(input);
+}
+export async function updateOrganizationPlan(input: {
+  organizationId: string; plan: "starter" | "growth" | "enterprise"; seatLimit: number; billingStatus: "trial" | "active" | "past_due";
+}) {
+  return callable<typeof input, { plan: string; seatLimit: number; billingStatus: string }>("updateOrganizationPlan")(input);
+}
+export async function askOrgAssistant(input: { organizationId: string; question: string }) {
+  return callable<typeof input, { answer: string }>("askOrgAssistant")(input);
+}
+export async function updateTaskProgress(input: {
+  organizationId: string; taskId: string; progress: number; note: string;
+  evidence?: Array<{ url: string; publicId: string; fileName: string }>;
+}) {
+  return callable<typeof input, { status: string }>("updateTaskProgress")(input);
+}
+export async function reviewTask(input: {
+  organizationId: string; taskId: string; decision: "approve" | "reject"; note?: string;
+}) {
+  return callable<typeof input, { status: string }>("reviewTask")(input);
+}
+export async function setSuperAdmin(input: { email: string; enabled?: boolean }) {
+  return callable<typeof input, { uid: string; email: string; superAdmin: boolean }>("setSuperAdmin")(input);
+}
+
+export interface AdminTenantSummary {
+  id: string;
+  name: string;
+  slug: string;
+  status: "active" | "disabled";
+  disabledReason: string;
+  industry: string;
+  size: string;
+  ownerUid: string;
+  ownerEmail: string;
+  memberCount: number;
+  departmentCount: number;
+  taskCount: number;
+}
+
+export interface AdminPlatformUser {
+  uid: string;
+  email: string;
+  displayName: string;
+  photoURL?: string;
+  superAdmin: boolean;
+  disabled: boolean;
+}
+
+export interface AdminPendingInvitation {
+  id: string;
+  organizationId: string;
+  organizationName: string;
+  email: string;
+  role: string;
+  jobTitle: string;
+}
+
+export async function getAdminDashboardData() {
+  return callable<Record<string, never>, {
+    organizations: AdminTenantSummary[];
+    users: AdminPlatformUser[];
+    invitations: AdminPendingInvitation[];
+  }>("getAdminDashboardData")({});
+}
+
+export async function setOrganizationStatus(input: {
+  organizationId: string; status: "active" | "disabled"; reason?: string;
+}) {
+  return callable<typeof input, { organizationId: string; status: "active" | "disabled" }>("setOrganizationStatus")(input);
+}
+
+export async function updateOrganizationDetails(input: {
+  organizationId: string; name: string; industry?: string; size?: string;
+}) {
+  return callable<typeof input, { organizationId: string; name: string }>("updateOrganizationDetails")(input);
+}
+
+export async function setUserDisabled(input: { targetUid: string; disabled: boolean }) {
+  return callable<typeof input, { uid: string; disabled: boolean }>("setUserDisabled")(input);
+}

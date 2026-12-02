@@ -1,0 +1,24 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "CommonJS",
+    "moduleResolution": "Node",
+    "outDir": ".test-dist",
+    "rootDir": ".",
+    "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "resolveJsonModule": true
+  },
+  "include": [
+    "src/lib/server/action-utils.ts",
+    "src/lib/server/actions.ts",
+    "src/lib/server/actions-workforce.ts",
+    "src/lib/server/actions-tasks.ts",
+    "src/lib/server/actions-projects.ts",
+    "src/lib/server/actions-operations.ts",
+    "src/lib/server/actions-modules.ts",
+    "src/lib/server/firebase-admin.ts",
+    "tests/**/*.ts"
+  ]
+}
