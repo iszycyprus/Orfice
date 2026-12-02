@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import type { DecodedIdToken } from "firebase-admin/auth";
-import { FieldValue, Timestamp } from "firebase-admin/firestore";
+import { FieldValue, Timestamp, type Transaction } from "firebase-admin/firestore";
 import { getAdminAuth, getAdminDb } from "./firebase-admin";
 import { ActionError, cleanOptional, verifyMediaUrl, type ActionContext, type Role } from "./action-utils";
 import { workforceActionHandlers } from "./actions-workforce";
@@ -150,7 +150,7 @@ export const actionHandlers: Record<string, (ctx: ActionContext) => Promise<unkn
     const orgRef = db.collection("organizations").doc();
     const slugRef = db.doc(`organizationSlugs/${slug}`);
     const userRef = db.doc(`users/${ownerUid}`);
-    await db.runTransaction(async (tx) => {
+    await db.runTransaction(async (tx: Transaction) => {
       const existing = await tx.get(slugRef);
       if (existing.exists) throw new ActionError("already-exists", "That workspace address is already in use.");
       tx.create(orgRef, {
@@ -437,7 +437,7 @@ export const actionHandlers: Record<string, (ctx: ActionContext) => Promise<unkn
     if (matches.empty) throw new ActionError("not-found", "This invitation is invalid or has already been used.");
     const invRef = matches.docs[0].ref;
     let orgId = "";
-    await db.runTransaction(async (tx) => {
+    await db.runTransaction(async (tx: Transaction) => {
       const invSnap = await tx.get(invRef);
       if (!invSnap.exists || invSnap.get("status") !== "pending") {
         throw new ActionError("failed-precondition", "This invitation is no longer active.");

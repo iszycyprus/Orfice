@@ -1,4 +1,4 @@
-import { FieldValue } from "firebase-admin/firestore";
+import { FieldValue, type Transaction } from "firebase-admin/firestore";
 import { getAdminDb } from "./firebase-admin";
 import {
   ActionError,
@@ -267,7 +267,7 @@ export const moduleActionHandlers: Record<string, (ctx: ActionContext) => Promis
 
     const ref = db.doc(`organizations/${orgId}/documents/${documentId}`);
     let nextVersion = 1;
-    await db.runTransaction(async (tx) => {
+    await db.runTransaction(async (tx: Transaction) => {
       const snap = await tx.get(ref);
       if (!snap.exists) throw new ActionError("not-found", "Document not found.");
       nextVersion = (Number(snap.get("version")) || 1) + 1;
@@ -329,7 +329,7 @@ export const moduleActionHandlers: Record<string, (ctx: ActionContext) => Promis
 
     const ref = db.doc(`organizations/${orgId}/inventory/${itemId}`);
     let nextQty = 0;
-    await db.runTransaction(async (tx) => {
+    await db.runTransaction(async (tx: Transaction) => {
       const snap = await tx.get(ref);
       if (!snap.exists) throw new ActionError("not-found", "Inventory item not found.");
       nextQty = (Number(snap.get("quantity")) || 0) + delta;
