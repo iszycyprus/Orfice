@@ -8,3 +8,4 @@ functions/lib
 *.log
 tsconfig.tsbuildinfo
 .DS_Store
+*firebase-adminsdk*.json

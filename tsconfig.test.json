@@ -19,6 +19,7 @@
     "src/lib/server/actions-operations.ts",
     "src/lib/server/actions-modules.ts",
     "src/lib/server/firebase-admin.ts",
+    "src/app/manifest.ts",
     "tests/**/*.ts"
   ]
 }

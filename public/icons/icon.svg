@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="ORFFICE">
+  <defs>
+    <linearGradient id="orfice-bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#19294d" />
+      <stop offset="100%" stop-color="#101b33" />
+    </linearGradient>
+    <linearGradient id="orfice-blue" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#5c7cfa" />
+      <stop offset="100%" stop-color="#4263eb" />
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#orfice-bg)" />
+  <circle cx="256" cy="256" r="118" fill="none" stroke="#ffffff" stroke-width="46" />
+  <circle cx="342" cy="170" r="34" fill="#14213d" />
+  <circle cx="342" cy="170" r="24" fill="url(#orfice-blue)" />
+  <rect x="234" y="234" width="44" height="44" rx="12" fill="url(#orfice-blue)" />
+</svg>
