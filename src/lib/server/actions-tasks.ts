@@ -1,4 +1,4 @@
-import { FieldValue } from "firebase-admin/firestore";
+import { FieldValue, type DocumentSnapshot } from "firebase-admin/firestore";
 import { getAdminDb } from "./firebase-admin";
 import { ActionError, clean, member, requireRole, type ActionContext } from "./action-utils";
 
@@ -16,9 +16,9 @@ export const taskActionHandlers: Record<string, (ctx: ActionContext) => Promise<
       throw new ActionError("invalid-argument", "Select between 1 and 30 active assignees.");
     }
     const snaps = await Promise.all(
-      assigneeUids.map((id) => db.doc(`organizations/${orgId}/members/${id}`).get())
+      assigneeUids.map((id: string) => db.doc(`organizations/${orgId}/members/${id}`).get())
     );
-    if (snaps.some((s) => !s.exists || s.get("status") !== "active")) {
+    if (snaps.some((s: DocumentSnapshot) => !s.exists || s.get("status") !== "active")) {
       throw new ActionError("invalid-argument", "Every assignee must be an active member.");
     }
     const ref = db.doc(`organizations/${orgId}/tasks/${taskId}`);

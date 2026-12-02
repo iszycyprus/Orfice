@@ -1,4 +1,4 @@
-import { FieldValue, type Transaction } from "firebase-admin/firestore";
+import { FieldValue, type QueryDocumentSnapshot, type Transaction } from "firebase-admin/firestore";
 import { getAdminDb } from "./firebase-admin";
 import {
   ActionError,
@@ -361,12 +361,14 @@ export const moduleActionHandlers: Record<string, (ctx: ActionContext) => Promis
     ]);
 
     const nowMs = Date.now();
-    const overdueCount = tasksSnap.docs.filter((d) => {
+    const overdueCount = tasksSnap.docs.filter((d: QueryDocumentSnapshot) => {
       const s = d.get("status");
       const due = d.get("dueAt");
       return !["completed", "cancelled"].includes(s) && due?.toDate && due.toDate().getTime() < nowMs;
     }).length;
-    const lowStockCount = invSnap.docs.filter((d) => (Number(d.get("quantity")) || 0) <= (Number(d.get("reorderLevel")) || 0)).length;
+    const lowStockCount = invSnap.docs.filter(
+      (d: QueryDocumentSnapshot) => (Number(d.get("quantity")) || 0) <= (Number(d.get("reorderLevel")) || 0)
+    ).length;
     const pendingApprovals = leavesSnap.size + expSnap.size;
 
     let executed = 0;
@@ -447,34 +449,36 @@ export const moduleActionHandlers: Record<string, (ctx: ActionContext) => Promis
     ]);
 
     const orgName = (orgSnap.get("name") as string) || "Your organisation";
-    const activeMembers = membersSnap.docs.filter((d) => d.get("status") === "active").length;
+    const activeMembers = membersSnap.docs.filter((d: QueryDocumentSnapshot) => d.get("status") === "active").length;
     const nowMs = Date.now();
-    const openTasks = tasksSnap.docs.filter((d) => ["open", "in_progress"].includes(d.get("status"))).length;
-    const reviewTasks = tasksSnap.docs.filter((d) => d.get("status") === "in_review").length;
-    const overdueTasks = tasksSnap.docs.filter((d) => {
+    const openTasks = tasksSnap.docs.filter((d: QueryDocumentSnapshot) => ["open", "in_progress"].includes(d.get("status"))).length;
+    const reviewTasks = tasksSnap.docs.filter((d: QueryDocumentSnapshot) => d.get("status") === "in_review").length;
+    const overdueTasks = tasksSnap.docs.filter((d: QueryDocumentSnapshot) => {
       const s = d.get("status");
       const due = d.get("dueAt");
       return !["completed", "cancelled"].includes(s) && due?.toDate && due.toDate().getTime() < nowMs;
     });
-    const atRiskProjects = projectsSnap.docs.filter((d) => d.get("health") !== "on_track").map((d) => d.get("name"));
-    const pendingLeaves = leavesSnap.docs.filter((d) => d.get("status") === "pending").length;
-    const pendingExpenses = expSnap.docs.filter((d) => d.get("status") === "pending");
+    const atRiskProjects = projectsSnap.docs
+      .filter((d: QueryDocumentSnapshot) => d.get("health") !== "on_track")
+      .map((d: QueryDocumentSnapshot) => d.get("name"));
+    const pendingLeaves = leavesSnap.docs.filter((d: QueryDocumentSnapshot) => d.get("status") === "pending").length;
+    const pendingExpenses = expSnap.docs.filter((d: QueryDocumentSnapshot) => d.get("status") === "pending");
     const approvedSpend = expSnap.docs
-      .filter((d) => d.get("status") === "approved")
-      .reduce((s, d) => s + (Number(d.get("amount")) || 0), 0);
+      .filter((d: QueryDocumentSnapshot) => d.get("status") === "approved")
+      .reduce((s: number, d: QueryDocumentSnapshot) => s + (Number(d.get("amount")) || 0), 0);
     const lowStock = invSnap.docs
-      .filter((d) => (Number(d.get("quantity")) || 0) <= (Number(d.get("reorderLevel")) || 0))
-      .map((d) => `${d.get("name")} (${d.get("quantity")} left)`);
+      .filter((d: QueryDocumentSnapshot) => (Number(d.get("quantity")) || 0) <= (Number(d.get("reorderLevel")) || 0))
+      .map((d: QueryDocumentSnapshot) => `${d.get("name")} (${d.get("quantity")} left)`);
     const pipelineValue = dealsSnap.docs
-      .filter((d) => d.get("stage") !== "lost")
-      .reduce((s, d) => s + (Number(d.get("value")) || 0), 0);
+      .filter((d: QueryDocumentSnapshot) => d.get("stage") !== "lost")
+      .reduce((s: number, d: QueryDocumentSnapshot) => s + (Number(d.get("value")) || 0), 0);
 
     const q = question.toLowerCase();
     const lines: string[] = [`Live summary for ${orgName}:`];
     if (q.includes("overdue") || q.includes("bottleneck") || q.includes("task") || q.includes("risk")) {
       lines.push(`• Tasks: ${openTasks} open/in-progress, ${reviewTasks} awaiting review, ${overdueTasks.length} overdue.`);
       if (overdueTasks.length) {
-        lines.push(`• Overdue items: ${overdueTasks.slice(0, 5).map((d) => d.get("title")).join(", ")}.`);
+        lines.push(`• Overdue items: ${overdueTasks.slice(0, 5).map((d: QueryDocumentSnapshot) => d.get("title")).join(", ")}.`);
       }
       lines.push(`• Projects at risk/off-track: ${atRiskProjects.length ? atRiskProjects.join(", ") : "none"}.`);
     } else if (q.includes("expense") || q.includes("budget") || q.includes("spend") || q.includes("finance")) {

@@ -1,6 +1,12 @@
 import { createHash, randomBytes } from "node:crypto";
-import type { DecodedIdToken } from "firebase-admin/auth";
-import { FieldValue, Timestamp, type Transaction } from "firebase-admin/firestore";
+import type { DecodedIdToken, UserRecord } from "firebase-admin/auth";
+import {
+  FieldValue,
+  Timestamp,
+  type DocumentSnapshot,
+  type QueryDocumentSnapshot,
+  type Transaction,
+} from "firebase-admin/firestore";
 import { getAdminAuth, getAdminDb } from "./firebase-admin";
 import { ActionError, cleanOptional, verifyMediaUrl, type ActionContext, type Role } from "./action-utils";
 import { workforceActionHandlers } from "./actions-workforce";
@@ -308,7 +314,7 @@ export const actionHandlers: Record<string, (ctx: ActionContext) => Promise<unkn
       .where("status", "==", "pending")
       .get();
     return {
-      invitations: snap.docs.map((d) => {
+      invitations: snap.docs.map((d: QueryDocumentSnapshot) => {
         const row = d.data();
         return {
           id: d.id,
@@ -588,8 +594,8 @@ export const actionHandlers: Record<string, (ctx: ActionContext) => Promise<unkn
     const memberships = await db.collectionGroup("members").where("uid", "==", uid).get();
     const batch = db.batch();
     memberships.docs
-      .filter((d) => d.get("status") === "active")
-      .forEach((d) =>
+      .filter((d: QueryDocumentSnapshot) => d.get("status") === "active")
+      .forEach((d: QueryDocumentSnapshot) =>
         batch.update(d.ref, {
           displayName,
           ...(photoURL ? { photoURL } : {}),
@@ -629,7 +635,7 @@ export const actionHandlers: Record<string, (ctx: ActionContext) => Promise<unkn
           .where("status", "==", "active")
           .limit(31)
           .get();
-        assigneeUids = departmentMembers.docs.map((d) => d.id);
+        assigneeUids = departmentMembers.docs.map((d: QueryDocumentSnapshot) => d.id);
       }
     }
     if (!assigneeUids.length || assigneeUids.length > 30) {
@@ -641,7 +647,7 @@ export const actionHandlers: Record<string, (ctx: ActionContext) => Promise<unkn
     const memberSnaps = await Promise.all(
       assigneeUids.map((id: string) => db.doc(`organizations/${orgId}/members/${id}`).get())
     );
-    if (memberSnaps.some((s) => !s.exists || s.get("status") !== "active")) {
+    if (memberSnaps.some((s: DocumentSnapshot) => !s.exists || s.get("status") !== "active")) {
       throw new ActionError("invalid-argument", "Every assignee must be an active member of this organisation.");
     }
     const dueAt = data?.dueAt ? new Date(data.dueAt) : null;
@@ -870,7 +876,7 @@ export const actionHandlers: Record<string, (ctx: ActionContext) => Promise<unkn
     });
     const members = await orgRef.collection("members").get();
     const batch = db.batch();
-    members.docs.forEach((m) => {
+    members.docs.forEach((m: QueryDocumentSnapshot) => {
       batch.set(
         db.doc(`users/${m.id}/memberships/${orgId}`),
         { organizationName: name, updatedAt: FieldValue.serverTimestamp() },
@@ -920,7 +926,7 @@ export const actionHandlers: Record<string, (ctx: ActionContext) => Promise<unkn
     ]);
 
     const organizations = await Promise.all(
-      orgsSnap.docs.map(async (orgDoc) => {
+      orgsSnap.docs.map(async (orgDoc: QueryDocumentSnapshot) => {
         const d = orgDoc.data();
         const [membersCount, deptCount, taskCount, ownerDoc] = await Promise.all([
           orgDoc.ref.collection("members").count().get(),
@@ -945,8 +951,10 @@ export const actionHandlers: Record<string, (ctx: ActionContext) => Promise<unkn
       })
     );
 
-    const userDocsMap = new Map(usersSnap.docs.map((u) => [u.id, u.data()]));
-    const users = authList.users.map((u) => {
+    const userDocsMap = new Map<string, Record<string, unknown>>(
+      usersSnap.docs.map((u: QueryDocumentSnapshot) => [u.id, u.data()])
+    );
+    const users = authList.users.map((u: UserRecord) => {
       const profile = userDocsMap.get(u.uid);
       return {
         uid: u.uid,
@@ -958,7 +966,7 @@ export const actionHandlers: Record<string, (ctx: ActionContext) => Promise<unkn
       };
     });
 
-    const invitations = invitesSnap.docs.map((inv) => {
+    const invitations = invitesSnap.docs.map((inv: QueryDocumentSnapshot) => {
       const d = inv.data();
       return {
         id: inv.id,
