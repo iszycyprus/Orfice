@@ -307,3 +307,92 @@ export async function updateOrganizationDetails(input: {
 export async function setUserDisabled(input: { targetUid: string; disabled: boolean }) {
   return callable<typeof input, { uid: string; disabled: boolean }>("setUserDisabled")(input);
 }
+
+export async function upsertMyBankDetails(input: {
+  organizationId: string;
+  memberUid?: string;
+  bankName: string;
+  accountNumber: string;
+  accountName: string;
+  bankCode?: string;
+  taxId?: string;
+  notes?: string;
+  proofUrl?: string;
+  proofPublicId?: string;
+  proofFileName?: string;
+}) {
+  return callable<typeof input, { uid: string; bankNameSummary: string }>("upsertMyBankDetails")(input);
+}
+
+export async function saveHrDocument(input: {
+  organizationId: string;
+  documentId?: string;
+  kind: "appointment_letter" | "query" | "payslip" | "confirmation" | "warning" | "other";
+  mode: "draft" | "issued";
+  recipientUid: string;
+  assignedToUid?: string;
+  title: string;
+  body: string;
+  payPeriod?: string;
+  currency?: string;
+  basicSalary?: number;
+  allowances?: number;
+  deductions?: number;
+  netPay?: number;
+  effectiveDate?: string;
+  responseDeadline?: string;
+  fields?: Record<string, string>;
+  attachmentUrl?: string;
+  attachmentPublicId?: string;
+  attachmentFileName?: string;
+}) {
+  return callable<typeof input, { documentId: string; status: string }>("saveHrDocument")(input);
+}
+
+export async function respondToHrDocument(input: {
+  organizationId: string;
+  documentId: string;
+  response?: string;
+}) {
+  return callable<typeof input, { status: string }>("respondToHrDocument")(input);
+}
+
+export async function setPayrollOfficer(input: {
+  organizationId: string;
+  memberUid: string;
+  enabled: boolean;
+}) {
+  return callable<typeof input, { memberUid: string; canPaySalaries: boolean }>("setPayrollOfficer")(input);
+}
+
+export async function markSalaryPaid(input: {
+  organizationId: string;
+  memberUid: string;
+  month: string;
+  amount?: number;
+  currency?: string;
+  reference?: string;
+  note?: string;
+}) {
+  return callable<typeof input, { paymentId: string; month: string; memberUid: string }>("markSalaryPaid")(input);
+}
+
+export async function markNotificationRead(input: {
+  organizationId: string;
+  notificationId?: string;
+  markAll?: boolean;
+}) {
+  return callable<typeof input, { success?: boolean; updated?: number }>("markNotificationRead")(input);
+}
+
+export async function savePushSubscription(input: {
+  endpoint: string;
+  keys: { p256dh: string; auth: string };
+  userAgent?: string;
+}) {
+  return callable<typeof input, { subscriptionId: string }>("savePushSubscription")(input);
+}
+
+export async function removePushSubscription(input: { endpoint: string }) {
+  return callable<typeof input, { removed: boolean }>("removePushSubscription")(input);
+}

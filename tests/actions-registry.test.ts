@@ -3,6 +3,10 @@ import assert from "node:assert/strict";
 import type { DecodedIdToken } from "firebase-admin/auth";
 import { ActionError, clean, cleanOptional, hashToken, isSuperAdmin, requireSuperAdmin, verifyMediaUrl } from "../src/lib/server/action-utils";
 import { actionHandlers } from "../src/lib/server/actions";
+import { buildPartlyFilledHrTemplate } from "../src/lib/hr-templates";
+import { matchGuideTopic, TOUR_STEPS } from "../src/lib/tour-steps";
+import { checkRateLimit } from "../src/lib/server/rate-limit";
+import { hashSubscriptionEndpoint } from "../src/lib/server/push";
 
 function mockToken(overrides: Partial<DecodedIdToken> = {}): DecodedIdToken {
   return {
@@ -103,6 +107,14 @@ test("actionHandlers registers all expected ORFICE platform and module actions",
     "setSuperAdmin",
     "setUserDisabled",
     "getAdminDashboardData",
+    "upsertMyBankDetails",
+    "saveHrDocument",
+    "respondToHrDocument",
+    "setPayrollOfficer",
+    "markSalaryPaid",
+    "markNotificationRead",
+    "savePushSubscription",
+    "removePushSubscription",
   ];
 
   for (const name of expectedActions) {
@@ -123,4 +135,99 @@ test("Super Admin only actions reject non-super-admin callers immediately", asyn
 test("verifyMediaUrl enforces HTTPS and Cloudinary origin when configured", () => {
   assert.throws(() => verifyMediaUrl("http://example.com/file.png"), ActionError);
   assert.equal(verifyMediaUrl("https://res.cloudinary.com/demo/image/upload/v1/a.png"), "https://res.cloudinary.com/demo/image/upload/v1/a.png");
+});
+
+test("buildPartlyFilledHrTemplate pre-fills appointment letter, query, and payslip templates", () => {
+  const staff = {
+    uid: "u-1",
+    email: "ada@orfice.ucomp.online",
+    displayName: "Ada Lovelace",
+    role: "staff" as const,
+    status: "active" as const,
+    jobTitle: "Operations Analyst",
+    bankNameSummary: "GTBank (••••6789)",
+  };
+
+  const letter = buildPartlyFilledHrTemplate({
+    kind: "appointment_letter",
+    orgName: "ORFFICE Ltd",
+    currency: "NGN",
+    staff,
+    departmentName: "Operations",
+    branchName: "Lagos HQ",
+    supervisorName: "Grace Hopper",
+    payPeriod: "2026-12",
+    effectiveDate: "2027-01-05",
+    responseDeadline: "",
+    basicSalary: 0,
+    allowances: 0,
+    deductions: 0,
+  });
+  assert.match(letter.title, /Appointment Letter — Ada Lovelace/);
+  assert.match(letter.body, /ORFFICE Ltd/);
+  assert.match(letter.body, /Operations Analyst/);
+  assert.match(letter.body, /2027-01-05/);
+
+  const queryDoc = buildPartlyFilledHrTemplate({
+    kind: "query",
+    orgName: "ORFFICE Ltd",
+    currency: "NGN",
+    staff,
+    departmentName: "Operations",
+    branchName: "Lagos HQ",
+    supervisorName: "Grace Hopper",
+    payPeriod: "2026-12",
+    effectiveDate: "",
+    responseDeadline: "2026-12-31",
+    basicSalary: 0,
+    allowances: 0,
+    deductions: 0,
+  });
+  assert.match(queryDoc.title, /Official Query — Ada Lovelace/);
+  assert.match(queryDoc.body, /2026-12-31/);
+
+  const payslip = buildPartlyFilledHrTemplate({
+    kind: "payslip",
+    orgName: "ORFFICE Ltd",
+    currency: "NGN",
+    staff,
+    departmentName: "Operations",
+    branchName: "Lagos HQ",
+    supervisorName: "Grace Hopper",
+    payPeriod: "2026-12",
+    effectiveDate: "",
+    responseDeadline: "",
+    basicSalary: 500000,
+    allowances: 50000,
+    deductions: 25000,
+  });
+  assert.match(payslip.title, /Payslip \(2026-12\) — Ada Lovelace/);
+  assert.match(payslip.body, /GTBank \(••••6789\)/);
+  assert.match(payslip.body, /Net Pay: NGN 525,000/);
+});
+
+test("TOUR_STEPS covers core workspace routes and matchGuideTopic resolves intent", () => {
+  assert.equal(TOUR_STEPS.length, 9);
+  assert.ok(TOUR_STEPS.some((s) => s.route === "/app/payroll"));
+  assert.equal(matchGuideTopic("how do i upload my bank account and pay salaries").step.route, "/app/payroll");
+  assert.equal(matchGuideTopic("how to clock in and apply for leave").step.route, "/app/operations");
+  assert.equal(matchGuideTopic("where do I review tasks and submit evidence").step.route, "/app/tasks");
+});
+
+test("checkRateLimit enforces sliding-window caps and resets after window", () => {
+  const key = "unit-test-ip-1";
+  const t0 = 1_000_000;
+  assert.equal(checkRateLimit(key, 2, 60_000, t0).allowed, true);
+  assert.equal(checkRateLimit(key, 2, 60_000, t0 + 100).allowed, true);
+  const blocked = checkRateLimit(key, 2, 60_000, t0 + 200);
+  assert.equal(blocked.allowed, false);
+  assert.ok(blocked.retryAfterSeconds >= 1);
+  assert.equal(checkRateLimit(key, 2, 60_000, t0 + 60_500).allowed, true);
+});
+
+test("hashSubscriptionEndpoint produces deterministic fixed-length document IDs", () => {
+  const h1 = hashSubscriptionEndpoint("https://fcm.googleapis.com/fcm/send/abc123");
+  const h2 = hashSubscriptionEndpoint("https://fcm.googleapis.com/fcm/send/abc123");
+  assert.equal(h1, h2);
+  assert.equal(h1.length, 40);
 });

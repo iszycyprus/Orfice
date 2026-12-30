@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { collection, doc, getDoc, getDocs, orderBy, query } from "firebase/firestore";
+import { collection, doc, getDoc, getDocs, orderBy, query, where } from "firebase/firestore";
 import { auth, db } from "@/lib/firebase/client";
 import {
   addOrgDocumentVersion,
@@ -84,21 +84,22 @@ export default function EnterpriseSuitePage() {
     }
     setOrgId(id);
 
+    const uid = auth.currentUser.uid;
     const fetchCol = (col: string) =>
-      getDocs(query(collection(db!, "organizations", id, col), orderBy("createdAt", "desc"))).then((s) =>
-        s.docs.map((x) => ({ id: x.id, ...x.data() }))
-      );
+      getDocs(query(collection(db!, "organizations", id, col), orderBy("createdAt", "desc")))
+        .then((s) => s.docs.map((x) => ({ id: x.id, ...x.data() })))
+        .catch(() => []);
 
     const [
       orgSnap,
+      myMemberSnap,
       mSnap,
       ann,
       msg,
-      notif,
+      notifSnap,
       docs,
       kb,
       kpiList,
-      revList,
       dealList,
       supList,
       poList,
@@ -109,14 +110,14 @@ export default function EnterpriseSuitePage() {
       polList,
     ] = await Promise.all([
       getDoc(doc(db, "organizations", id)),
+      getDoc(doc(db, "organizations", id, "members", uid)),
       getDocs(collection(db, "organizations", id, "members")),
       fetchCol("announcements"),
       fetchCol("messages"),
-      fetchCol("notifications"),
+      getDocs(query(collection(db, "organizations", id, "notifications"), where("recipientUid", "in", [uid, "__all__"]))),
       fetchCol("documents"),
       fetchCol("kbArticles"),
       fetchCol("kpis"),
-      fetchCol("performanceReviews"),
       fetchCol("crmDeals"),
       fetchCol("suppliers"),
       fetchCol("purchaseOrders"),
@@ -126,6 +127,18 @@ export default function EnterpriseSuitePage() {
       fetchCol("automationRules"),
       fetchCol("policies"),
     ]);
+
+    const myRole = myMemberSnap.exists() ? (myMemberSnap.get("role") as string) : "staff";
+    const canReadAllReviews =
+      isSuperAdmin || ["owner", "executive", "hr_admin", "department_head", "team_lead"].includes(myRole);
+    const revSnap = canReadAllReviews
+      ? await getDocs(query(collection(db, "organizations", id, "performanceReviews"), orderBy("createdAt", "desc"))).catch(() => null)
+      : await getDocs(query(collection(db, "organizations", id, "performanceReviews"), where("employeeUid", "==", uid))).catch(() => null);
+    const revList = revSnap ? revSnap.docs.map((x) => ({ id: x.id, ...x.data() })) : [];
+
+    const notif = notifSnap.docs
+      .map((x) => ({ id: x.id, ...(x.data() as any) }))
+      .sort((a, b) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0));
 
     if (orgSnap.exists()) setOrgDoc({ id: orgSnap.id, ...orgSnap.data() });
     setMembers(mSnap.docs.map((x) => ({ uid: x.id, ...x.data() })));
@@ -262,12 +275,15 @@ export default function EnterpriseSuitePage() {
                 <span className="pill">#{m.channel}</span> <b>{m.createdByName}</b>: {m.body}
               </div>
             ))}
-            <h3 style={{ marginTop: 18 }}>Notifications ({notifications.length})</h3>
-            {notifications.slice(0, 8).map((n) => (
-              <div key={n.id} style={{ padding: "7px 0", borderBottom: "1px solid var(--line)", fontSize: 13 }}>
-                <b>{n.title}</b>: <span className="muted">{n.message}</span>
-              </div>
-            ))}
+            <h3 style={{ marginTop: 18 }}>Notifications ({notifications.filter((n) => !n.recipientUid || n.recipientUid === auth?.currentUser?.uid).length})</h3>
+            {notifications
+              .filter((n) => !n.recipientUid || n.recipientUid === auth?.currentUser?.uid)
+              .slice(0, 8)
+              .map((n) => (
+                <div key={n.id} style={{ padding: "7px 0", borderBottom: "1px solid var(--line)", fontSize: 13 }}>
+                  <b>{n.title}</b>: <span className="muted">{n.message}</span>
+                </div>
+              ))}
           </section>
         </div>
       )}

@@ -14,7 +14,7 @@ test("PWA manifest defines ORFFICE identity, standalone mode, and required icons
   assert.equal(data.scope, "/");
   assert.ok(Array.isArray(data.icons) && data.icons.length >= 3);
 
-  const iconPaths = data.icons.map((icon) => icon.src);
+  const iconPaths = data.icons.map((icon: { src: string }) => icon.src);
   assert.ok(iconPaths.includes("/icons/icon-192.png"));
   assert.ok(iconPaths.includes("/icons/icon-512.png"));
   assert.ok(iconPaths.includes("/icons/icon-maskable-512.png"));
@@ -33,4 +33,6 @@ test("Service worker exists and excludes /api/ routes from caching", () => {
   assert.match(swSource, /url\.pathname\.startsWith\("\/api\/"\)/);
   assert.match(swSource, /\/offline/);
   assert.match(swSource, /SKIP_WAITING/);
+  assert.match(swSource, /addEventListener\("push"/);
+  assert.match(swSource, /addEventListener\("notificationclick"/);
 });

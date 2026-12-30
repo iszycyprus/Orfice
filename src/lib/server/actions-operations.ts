@@ -1,6 +1,7 @@
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { getAdminDb } from "./firebase-admin";
 import { ActionError, clean, cleanOptional, member, requireRole, verifyMediaUrl, type ActionContext } from "./action-utils";
+import { dispatchOrgNotification } from "./notify";
 
 const leaveCategories = ["annual", "sick", "personal", "parental", "unpaid"];
 const reportDatasets = ["tasks", "workforce", "projects", "departments", "expenses", "attendance", "leave"];
@@ -124,6 +125,21 @@ export const operationsActionHandlers: Record<string, (ctx: ActionContext) => Pr
       reviewedAt: FieldValue.serverTimestamp(),
       updatedAt: FieldValue.serverTimestamp(),
     });
+    const requesterUid = snap.get("uid") as string | undefined;
+    if (requesterUid && requesterUid !== uid) {
+      await dispatchOrgNotification({
+        orgId,
+        recipientUid: requesterUid,
+        recipientEmail: (snap.get("email") as string) || "",
+        title: `Leave request ${status}`,
+        message: `Your ${snap.get("category") || ""} leave request (${snap.get("days") || ""} day(s)) was ${status}.${note ? ` Note: ${note}` : ""}`,
+        type: `leave_${status}`,
+        relatedId: leaveId,
+        link: "/app/operations",
+        createdBy: uid,
+        createdByName: token.name || token.email || "Approver",
+      });
+    }
     await db.collection(`organizations/${orgId}/auditLogs`).add({
       actorUid: uid,
       action: `leave.${status}`,
@@ -208,6 +224,21 @@ export const operationsActionHandlers: Record<string, (ctx: ActionContext) => Pr
       await db.doc(`organizations/${orgId}/projects/${projectId}`).update({
         spent: FieldValue.increment(amount),
         updatedAt: FieldValue.serverTimestamp(),
+      });
+    }
+    const requesterUid = snap.get("uid") as string | undefined;
+    if (requesterUid && requesterUid !== uid) {
+      await dispatchOrgNotification({
+        orgId,
+        recipientUid: requesterUid,
+        recipientEmail: (snap.get("email") as string) || "",
+        title: `Expense claim ${status}`,
+        message: `Your expense claim "${snap.get("title") || "Expense"}" (${amount.toLocaleString()}) was ${status}.${note ? ` Note: ${note}` : ""}`,
+        type: `expense_${status}`,
+        relatedId: expenseId,
+        link: "/app/operations",
+        createdBy: uid,
+        createdByName: token.name || token.email || "Approver",
       });
     }
     await db.collection(`organizations/${orgId}/auditLogs`).add({

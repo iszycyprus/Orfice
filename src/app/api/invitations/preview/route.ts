@@ -2,11 +2,19 @@ import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 import type { Timestamp } from "firebase-admin/firestore";
 import { getAdminDb } from "@/lib/server/firebase-admin";
+import { checkRateLimit, getClientIp } from "@/lib/server/rate-limit";
 
 export const runtime = "nodejs";
 
 export async function POST(request: Request) {
   try {
+    const limitRes = checkRateLimit(`invite-preview:${getClientIp(request)}`, 25, 60_000);
+    if (!limitRes.allowed) {
+      return NextResponse.json(
+        { error: { message: "Too many lookup attempts. Please wait a minute." } },
+        { status: 429, headers: { "Retry-After": String(limitRes.retryAfterSeconds) } }
+      );
+    }
     const body = await request.json().catch(() => ({}));
     const rawToken = typeof body?.token === "string" ? body.token.trim() : "";
     if (!rawToken || rawToken.length > 128) {

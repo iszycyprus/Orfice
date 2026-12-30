@@ -9,7 +9,11 @@ export interface UploadedMedia {
 }
 
 /** Uploads a single image, PDF, or file directly to Cloudinary using server-authorized parameters. */
-export async function uploadMediaToCloudinary(file: File, folder: string): Promise<UploadedMedia> {
+export async function uploadMediaToCloudinary(
+  file: File,
+  folder: string,
+  options?: { private?: boolean }
+): Promise<UploadedMedia> {
   const user = auth?.currentUser;
   if (!user) throw new Error("Sign in is required before uploading files.");
 
@@ -20,7 +24,7 @@ export async function uploadMediaToCloudinary(file: File, folder: string): Promi
       "Content-Type": "application/json",
       Authorization: `Bearer ${idToken}`,
     },
-    body: JSON.stringify({ folder }),
+    body: JSON.stringify({ folder, private: Boolean(options?.private) }),
   });
 
   const signBody = await signRes.json().catch(() => ({}));
@@ -39,6 +43,7 @@ export async function uploadMediaToCloudinary(file: File, folder: string): Promi
     formData.append("api_key", cfg.apiKey);
     formData.append("timestamp", String(cfg.timestamp));
     formData.append("signature", cfg.signature);
+    if (cfg.deliveryType === "authenticated") formData.append("type", "authenticated");
     if (cfg.uploadPreset) formData.append("upload_preset", cfg.uploadPreset);
   }
 
@@ -67,4 +72,20 @@ export async function uploadFilesToCloudinary(
 ): Promise<UploadedMedia[]> {
   const list = Array.from(files).slice(0, 5);
   return Promise.all(list.map((file) => uploadMediaToCloudinary(file, folder)));
+}
+
+/** Requests a short-lived signed Cloudinary delivery URL for private assets. */
+export async function getSignedAssetViewUrl(publicId: string, resourceType = "image"): Promise<string> {
+  const user = auth?.currentUser;
+  if (!user) throw new Error("Sign in is required.");
+  const idToken = await user.getIdToken();
+  const res = await fetch(
+    `/api/uploads/view?publicId=${encodeURIComponent(publicId)}&resourceType=${encodeURIComponent(resourceType)}`,
+    { headers: { Authorization: `Bearer ${idToken}` } }
+  );
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok || !body?.data?.url) {
+    throw new Error(body?.error?.message || "Could not generate signed view URL.");
+  }
+  return body.data.url as string;
 }

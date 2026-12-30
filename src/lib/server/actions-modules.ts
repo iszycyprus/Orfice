@@ -394,9 +394,12 @@ export const moduleActionHandlers: Record<string, (ctx: ActionContext) => Promis
         });
       } else {
         await db.collection(`organizations/${orgId}/notifications`).add({
+          recipientUid: "__all__",
           title: ruleName,
           message: summary,
           type: actionType,
+          link: "/app/intelligence",
+          readBy: [],
           createdBy: uid,
           createdAt: FieldValue.serverTimestamp(),
         });
@@ -437,16 +440,19 @@ export const moduleActionHandlers: Record<string, (ctx: ActionContext) => Promis
     await member(orgId, uid, token);
     const question = clean(data?.question, 1000);
 
-    const [orgSnap, membersSnap, tasksSnap, projectsSnap, leavesSnap, expSnap, invSnap, dealsSnap] = await Promise.all([
-      db.doc(`organizations/${orgId}`).get(),
-      db.collection(`organizations/${orgId}/members`).get(),
-      db.collection(`organizations/${orgId}/tasks`).get(),
-      db.collection(`organizations/${orgId}/projects`).get(),
-      db.collection(`organizations/${orgId}/leaveRequests`).get(),
-      db.collection(`organizations/${orgId}/expenses`).get(),
-      db.collection(`organizations/${orgId}/inventory`).get(),
-      db.collection(`organizations/${orgId}/crmDeals`).get(),
-    ]);
+    const [orgSnap, membersSnap, tasksSnap, projectsSnap, leavesSnap, expSnap, invSnap, dealsSnap, hrDocsSnap, bankSnap] =
+      await Promise.all([
+        db.doc(`organizations/${orgId}`).get(),
+        db.collection(`organizations/${orgId}/members`).get(),
+        db.collection(`organizations/${orgId}/tasks`).get(),
+        db.collection(`organizations/${orgId}/projects`).get(),
+        db.collection(`organizations/${orgId}/leaveRequests`).get(),
+        db.collection(`organizations/${orgId}/expenses`).get(),
+        db.collection(`organizations/${orgId}/inventory`).get(),
+        db.collection(`organizations/${orgId}/crmDeals`).get(),
+        db.collection(`organizations/${orgId}/hrDocuments`).get(),
+        db.collection(`organizations/${orgId}/bankAccounts`).get(),
+      ]);
 
     const orgName = (orgSnap.get("name") as string) || "Your organisation";
     const activeMembers = membersSnap.docs.filter((d: QueryDocumentSnapshot) => d.get("status") === "active").length;
@@ -472,23 +478,55 @@ export const moduleActionHandlers: Record<string, (ctx: ActionContext) => Promis
     const pipelineValue = dealsSnap.docs
       .filter((d: QueryDocumentSnapshot) => d.get("stage") !== "lost")
       .reduce((s: number, d: QueryDocumentSnapshot) => s + (Number(d.get("value")) || 0), 0);
+    const draftHrDocs = hrDocsSnap.docs.filter((d: QueryDocumentSnapshot) => d.get("status") === "draft").length;
+    const issuedHrDocs = hrDocsSnap.docs.filter((d: QueryDocumentSnapshot) => d.get("status") !== "draft").length;
 
     const q = question.toLowerCase();
-    const lines: string[] = [`Live summary for ${orgName}:`];
-    if (q.includes("overdue") || q.includes("bottleneck") || q.includes("task") || q.includes("risk")) {
+    const isHowTo = /\b(how|where|can i|upload|create|assign|send|issue|notify|find|start|tutorial|help)\b/.test(q);
+    const lines: string[] = [];
+
+    if (isHowTo) {
+      lines.push(`ORFFICE Guide for ${orgName}:`);
+      if (q.includes("bank") || q.includes("account detail") || q.includes("salary") || q.includes("pay") || q.includes("cfo")) {
+        lines.push("• Staff Bank Account Details: Open Payroll & HR → My Account & HR Inbox, fill in your bank name, account number, account name (plus optional proof upload), and click Upload account details.");
+        lines.push("• Monthly Salary Notifications: Owners, Executives/CFOs, or assigned Salary Payers open Payroll & HR → Monthly Salary Payouts, choose the month, review bank details, and click Notify Salary Paid on each staff row.");
+        lines.push(`• Current status: ${bankSnap.size}/${activeMembers} active staff have uploaded bank details.`);
+      } else if (q.includes("letter") || q.includes("appointment") || q.includes("query") || q.includes("payslip") || q.includes("warning")) {
+        lines.push("• HR Forms & Letters: Supervisors open Payroll & HR → Supervisor HR Forms, pick a staff member and template (Appointment Letter, Query, Payslip, etc.) to pre-fill details, finish editing or save a draft, and click Issue & notify staff.");
+        lines.push(`• Current HR forms: ${draftHrDocs} draft(s), ${issuedHrDocs} issued letter(s)/payslip(s)/queries.`);
+      } else if (q.includes("invite") || q.includes("onboard") || q.includes("staff") || q.includes("photo") || q.includes("role") || q.includes("department")) {
+        lines.push("• Workforce & Onboarding: Open Workforce to invite staff by email/link or add directly, change roles, assign departments, branches, supervisors, upload staff photos, or manage employee dossiers.");
+        lines.push("• Departments: Open Departments to create teams with department codes.");
+      } else if (q.includes("leave") || q.includes("clock") || q.includes("attendance") || q.includes("expense") || q.includes("receipt")) {
+        lines.push("• Daily Operations: Open Operations to clock in/out for shifts, submit leave requests, or submit expense claims with Cloudinary receipt uploads.");
+      } else if (q.includes("task") || q.includes("project") || q.includes("milestone")) {
+        lines.push("• Tasks & Projects: Use Tasks to assign work, submit progress (0–100%) with media evidence, and review completed submissions. Use Projects to manage budgets, milestones, and risks.");
+      } else {
+        lines.push("• Navigation: Overview (/app) for stats, Intelligence (/app/intelligence) for approvals & reports, Tasks & Projects for delivery, Operations for shifts/leave/expenses, Payroll & HR for bank details/letters/salary payouts, Workforce & Departments for people, and Suite for CRM/inventory/documents.");
+      }
+    } else if (q.includes("salary") || q.includes("payroll") || q.includes("bank") || q.includes("payslip") || q.includes("query") || q.includes("appointment")) {
+      lines.push(`Payroll & HR snapshot for ${orgName}:`);
+      lines.push(`• Bank account details uploaded: ${bankSnap.size} of ${activeMembers} active staff.`);
+      lines.push(`• HR documents: ${issuedHrDocs} issued, ${draftHrDocs} partly filled draft(s).`);
+    } else if (q.includes("overdue") || q.includes("bottleneck") || q.includes("task") || q.includes("risk")) {
+      lines.push(`Live summary for ${orgName}:`);
       lines.push(`• Tasks: ${openTasks} open/in-progress, ${reviewTasks} awaiting review, ${overdueTasks.length} overdue.`);
       if (overdueTasks.length) {
         lines.push(`• Overdue items: ${overdueTasks.slice(0, 5).map((d: QueryDocumentSnapshot) => d.get("title")).join(", ")}.`);
       }
       lines.push(`• Projects at risk/off-track: ${atRiskProjects.length ? atRiskProjects.join(", ") : "none"}.`);
     } else if (q.includes("expense") || q.includes("budget") || q.includes("spend") || q.includes("finance")) {
+      lines.push(`Live summary for ${orgName}:`);
       lines.push(`• Approved expenses: ${approvedSpend.toLocaleString()} across ${expSnap.size} total claims.`);
       lines.push(`• Pending expense approvals: ${pendingExpenses.length}.`);
+      lines.push(`• Bank details on file: ${bankSnap.size}/${activeMembers} active staff.`);
     } else if (q.includes("stock") || q.includes("inventory") || q.includes("crm") || q.includes("sales")) {
+      lines.push(`Live summary for ${orgName}:`);
       lines.push(`• Low-stock alerts: ${lowStock.length ? lowStock.join(", ") : "none"}.`);
       lines.push(`• Active CRM pipeline value: ${pipelineValue.toLocaleString()} across ${dealsSnap.size} deals.`);
     } else {
-      lines.push(`• Workforce: ${activeMembers} active members.`);
+      lines.push(`Live summary for ${orgName}:`);
+      lines.push(`• Workforce: ${activeMembers} active members (${bankSnap.size} with bank details uploaded).`);
       lines.push(`• Execution: ${openTasks} active tasks, ${reviewTasks} in review, ${overdueTasks.length} overdue across ${projectsSnap.size} projects.`);
       lines.push(`• Approvals waiting: ${reviewTasks} tasks, ${pendingLeaves} leave requests, ${pendingExpenses.length} expense claims.`);
       lines.push(`• Finance & Stock: ${approvedSpend.toLocaleString()} approved spend; ${lowStock.length} low-stock item(s); ${pipelineValue.toLocaleString()} CRM pipeline.`);
@@ -502,8 +540,91 @@ export const moduleActionHandlers: Record<string, (ctx: ActionContext) => Promis
     if (lowStock.length > 0) recommendations.push(`Reorder low-stock items: ${lowStock.join(", ")}.`);
     if (!recommendations.length) recommendations.push("All monitored operational queues look healthy.");
 
+    const fallbackAnswer = `${lines.join("\n")}\n\nRecommendations:\n• ${recommendations.join("\n• ")}`;
+
+    const liveContext = [
+      `Organisation: ${orgName}`,
+      `Active members: ${activeMembers}, Bank details uploaded: ${bankSnap.size}/${activeMembers}`,
+      `Tasks: ${openTasks} open/in-progress, ${reviewTasks} in review, ${overdueTasks.length} overdue`,
+      `Projects: ${projectsSnap.size} total, at-risk/off-track: ${atRiskProjects.join(", ") || "none"}`,
+      `Approvals pending: ${pendingLeaves} leave, ${pendingExpenses.length} expense claims`,
+      `Approved expense spend: ${approvedSpend.toLocaleString()}`,
+      `Low-stock inventory: ${lowStock.join(", ") || "none"}`,
+      `CRM pipeline: ${pipelineValue.toLocaleString()} across ${dealsSnap.size} deals`,
+      `HR documents: ${issuedHrDocs} issued, ${draftHrDocs} drafts`,
+    ].join("\n");
+
+    const systemInstruction =
+      "You are the ORFFICE Workplace AI Assistant. Answer concisely using ONLY the live workspace metrics below and ORFFICE's actual routes: " +
+      "Overview (/app), Intelligence (/app/intelligence), Tasks (/app/tasks), Projects (/app/projects), Operations (/app/operations for clock-in/leave/expenses), " +
+      "Payroll & HR (/app/payroll for staff bank details, supervisor letters/queries/payslips, and CFO/payer monthly salary notifications), " +
+      "Workforce (/app/workforce for onboarding/roles/dossiers/photos), Departments (/app/departments), Suite (/app/suite for announcements/chat/CRM/inventory/policies). " +
+      "Do not invent metrics or features.\n\nLIVE WORKSPACE METRICS:\n" +
+      liveContext;
+
+    const geminiKey = process.env.GEMINI_API_KEY?.trim();
+    if (geminiKey) {
+      try {
+        const res = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(geminiKey)}`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              systemInstruction: { parts: [{ text: systemInstruction }] },
+              contents: [{ role: "user", parts: [{ text: question }] }],
+              generationConfig: { temperature: 0.2, maxOutputTokens: 500 },
+            }),
+            signal: AbortSignal.timeout(10000),
+          }
+        );
+        if (res.ok) {
+          const json = (await res.json()) as {
+            candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+          };
+          const text = json.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+          if (text) return { answer: text, source: "gemini" };
+        }
+      } catch {
+        /* fallback below */
+      }
+    }
+
+    const openaiKey = process.env.OPENAI_API_KEY?.trim();
+    if (openaiKey) {
+      try {
+        const res = await fetch("https://api.openai.com/v1/chat/completions", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${openaiKey}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            model: "gpt-4o-mini",
+            messages: [
+              { role: "system", content: systemInstruction },
+              { role: "user", content: question },
+            ],
+            temperature: 0.2,
+            max_tokens: 500,
+          }),
+          signal: AbortSignal.timeout(10000),
+        });
+        if (res.ok) {
+          const json = (await res.json()) as {
+            choices?: Array<{ message?: { content?: string } }>;
+          };
+          const text = json.choices?.[0]?.message?.content?.trim();
+          if (text) return { answer: text, source: "openai" };
+        }
+      } catch {
+        /* fallback below */
+      }
+    }
+
     return {
-      answer: `${lines.join("\n")}\n\nRecommendations:\n• ${recommendations.join("\n• ")}`,
+      answer: fallbackAnswer,
+      source: "rules",
     };
   },
 };

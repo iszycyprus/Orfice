@@ -29,6 +29,9 @@ test("firestore.rules denies direct client writes on privileged collections", ()
     "announcements",
     "messages",
     "notifications",
+    "bankAccounts",
+    "hrDocuments",
+    "salaryPayments",
     "documents",
     "kbArticles",
     "crmDeals",
@@ -53,5 +56,8 @@ test("firestore.rules denies direct client writes on privileged collections", ()
 
 test("firestore.rules restricts auditLogs reads to managers and denies unmatched paths", () => {
   assert.match(rules, /match \/auditLogs\/\{id\}\{\s*allow read: if canManageOrg\(orgId\);\s*allow write: if false;\s*\}/);
+  assert.match(rules, /match \/leaveRequests\/\{id\}\{\s*allow read: if isSuperAdmin\(\) \|\| \(isMember\(orgId\) && \(resource\.data\.uid == request\.auth\.uid \|\| isHrSupervisor\(orgId\)\)\);/);
+  assert.match(rules, /match \/bankAccounts\/\{uid\}\{\s*allow read: if isSuperAdmin\(\) \|\| \(isMember\(orgId\) && \(request\.auth\.uid == uid \|\| canPayOrgSalaries\(orgId\)\)\);/);
+  assert.match(rules, /match \/pushSubscriptions\/\{subId\}\{\s*allow read: if isSuperAdmin\(\) \|\| \(signedIn\(\) && request\.auth\.uid == uid\); allow write: if false;\s*\}/);
   assert.match(rules, /match \/\{document=\*\*\}\{\s*allow read, write: if false;\s*\}/);
 });

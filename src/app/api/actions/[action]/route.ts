@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { ActionError, actionHandlers } from "@/lib/server/actions";
 import { getAdminAuth } from "@/lib/server/firebase-admin";
+import { checkRateLimit, getClientIp } from "@/lib/server/rate-limit";
 
 export const runtime = "nodejs";
 
@@ -28,6 +29,14 @@ export async function POST(
       return NextResponse.json(
         { error: { code: "unauthenticated", message: "Your session expired. Sign in again." } },
         { status: 401 }
+      );
+    }
+
+    const limitRes = checkRateLimit(`action:${token.uid}:${getClientIp(request)}`, 120, 60_000);
+    if (!limitRes.allowed) {
+      return NextResponse.json(
+        { error: { code: "resource-exhausted", message: "Too many requests. Please slow down and try again shortly." } },
+        { status: 429, headers: { "Retry-After": String(limitRes.retryAfterSeconds) } }
       );
     }
     const body = await request.json().catch(() => ({}));

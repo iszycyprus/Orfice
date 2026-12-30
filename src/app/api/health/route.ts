@@ -21,6 +21,10 @@ export async function GET() {
     ),
     adminConfigured,
     emailConfigured: Boolean(process.env.RESEND_API_KEY?.trim()),
+    pushConfigured: Boolean(
+      (process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY?.trim() || process.env.VAPID_PUBLIC_KEY?.trim()) &&
+        process.env.VAPID_PRIVATE_KEY?.trim()
+    ),
     cloudinaryConfigured: Boolean(
       process.env.CLOUDINARY_CLOUD_NAME?.trim() &&
         ((process.env.CLOUDINARY_API_KEY?.trim() && process.env.CLOUDINARY_API_SECRET?.trim()) ||

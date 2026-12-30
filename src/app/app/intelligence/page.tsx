@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { collection, getDocs } from "firebase/firestore";
+import { collection, doc, getDoc, getDocs, query, where } from "firebase/firestore";
 import { auth, db } from "@/lib/firebase/client";
 import {
   createReportSchedule,
@@ -44,20 +44,32 @@ export default function IntelligenceCentrePage() {
 
   const load = useCallback(async () => {
     if (!db || !auth?.currentUser) return;
-    const { orgId: id } = await resolveActiveOrganization();
+    const { orgId: id, isSuperAdmin } = await resolveActiveOrganization();
     if (!id) {
       setLoaded(true);
       return;
     }
     setOrgId(id);
+    const uid = auth.currentUser.uid;
+    const myMemberSnap = await getDoc(doc(db, "organizations", id, "members", uid));
+    const role = myMemberSnap.exists() ? (myMemberSnap.get("role") as string) : "staff";
+    const canSeeAllLeaves =
+      isSuperAdmin || ["owner", "executive", "hr_admin", "department_head"].includes(role);
+    const canSeeAllExpenses =
+      canSeeAllLeaves || role === "project_manager" || Boolean(myMemberSnap.get("canPaySalaries"));
+
     const [m, d, t, p, a, l, e, s] = await Promise.all([
       getDocs(collection(db, "organizations", id, "members")),
       getDocs(collection(db, "organizations", id, "departments")),
       getDocs(collection(db, "organizations", id, "tasks")),
       getDocs(collection(db, "organizations", id, "projects")),
       getDocs(collection(db, "organizations", id, "attendance")),
-      getDocs(collection(db, "organizations", id, "leaveRequests")),
-      getDocs(collection(db, "organizations", id, "expenses")),
+      canSeeAllLeaves
+        ? getDocs(collection(db, "organizations", id, "leaveRequests"))
+        : getDocs(query(collection(db, "organizations", id, "leaveRequests"), where("uid", "==", uid))),
+      canSeeAllExpenses
+        ? getDocs(collection(db, "organizations", id, "expenses"))
+        : getDocs(query(collection(db, "organizations", id, "expenses"), where("uid", "==", uid))),
       getDocs(collection(db, "organizations", id, "reportSchedules")),
     ]);
     setMembers(m.docs.map((x) => ({ uid: x.id, ...x.data() })));

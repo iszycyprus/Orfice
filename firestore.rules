@@ -7,12 +7,15 @@ service cloud.firestore {
   function isMember(orgId){ return signedIn() && orgActive(orgId) && exists(/databases/$(database)/documents/organizations/$(orgId)/members/$(request.auth.uid)) && get(/databases/$(database)/documents/organizations/$(orgId)/members/$(request.auth.uid)).data.status == 'active'; }
   function role(orgId){ return get(/databases/$(database)/documents/organizations/$(orgId)/members/$(request.auth.uid)).data.role; }
   function canManageOrg(orgId){ return isSuperAdmin() || (isMember(orgId) && role(orgId) in ['owner','executive']); }
+  function canPayOrgSalaries(orgId){ return isSuperAdmin() || (isMember(orgId) && (role(orgId) in ['owner','executive','hr_admin'] || get(/databases/$(database)/documents/organizations/$(orgId)/members/$(request.auth.uid)).data.canPaySalaries == true)); }
+  function isHrSupervisor(orgId){ return isSuperAdmin() || (isMember(orgId) && role(orgId) in ['owner','executive','hr_admin','department_head']); }
   match /users/{uid}{
    allow read: if isSuperAdmin() || (signedIn() && request.auth.uid == uid);
    allow create: if signedIn() && request.auth.uid == uid && request.resource.data.keys().hasOnly(['uid','displayName','email','createdAt','updatedAt','photoURL','phone']);
    allow update: if signedIn() && request.auth.uid == uid && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName','photoURL','phone','updatedAt']);
    allow delete: if false;
    match /memberships/{orgId}{ allow read: if isSuperAdmin() || (signedIn() && request.auth.uid == uid); allow write: if false; }
+   match /pushSubscriptions/{subId}{ allow read: if isSuperAdmin() || (signedIn() && request.auth.uid == uid); allow write: if false; }
   }
   match /organizationSlugs/{slug}{ allow read, write: if false; }
   match /organizations/{orgId}{
@@ -20,21 +23,33 @@ service cloud.firestore {
    allow update: if canManageOrg(orgId) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name','industry','size','updatedAt']);
    match /members/{uid}{
     allow read: if isSuperAdmin() || isMember(orgId); allow write: if false;
-    match /history/{hid}{ allow read: if isSuperAdmin() || isMember(orgId); allow write: if false; }
-    match /documents/{did}{ allow read: if isSuperAdmin() || isMember(orgId); allow write: if false; }
+    match /history/{hid}{ allow read: if isSuperAdmin() || (isMember(orgId) && (request.auth.uid == uid || isHrSupervisor(orgId))); allow write: if false; }
+    match /documents/{did}{ allow read: if isSuperAdmin() || (isMember(orgId) && (request.auth.uid == uid || isHrSupervisor(orgId))); allow write: if false; }
    }
    match /branches/{id}{ allow read: if isSuperAdmin() || isMember(orgId); allow write: if false; }
    match /departments/{id}{ allow read: if isSuperAdmin() || isMember(orgId); allow write: if false; }
    match /attendance/{id}{ allow read: if isSuperAdmin() || isMember(orgId); allow write: if false; }
-   match /leaveRequests/{id}{ allow read: if isSuperAdmin() || isMember(orgId); allow write: if false; }
-   match /expenses/{id}{ allow read: if isSuperAdmin() || isMember(orgId); allow write: if false; }
+   match /leaveRequests/{id}{ allow read: if isSuperAdmin() || (isMember(orgId) && (resource.data.uid == request.auth.uid || isHrSupervisor(orgId))); allow write: if false; }
+   match /expenses/{id}{ allow read: if isSuperAdmin() || (isMember(orgId) && (resource.data.uid == request.auth.uid || isHrSupervisor(orgId) || canPayOrgSalaries(orgId) || role(orgId) == 'project_manager')); allow write: if false; }
    match /reportSchedules/{id}{ allow read: if isSuperAdmin() || isMember(orgId); allow write: if false; }
    match /kpis/{id}{ allow read: if isSuperAdmin() || isMember(orgId); allow write: if false; }
-   match /performanceReviews/{id}{ allow read: if isSuperAdmin() || isMember(orgId); allow write: if false; }
+   match /performanceReviews/{id}{ allow read: if isSuperAdmin() || (isMember(orgId) && (resource.data.employeeUid == request.auth.uid || isHrSupervisor(orgId) || role(orgId) == 'team_lead')); allow write: if false; }
    match /workflows/{id}{ allow read: if isSuperAdmin() || isMember(orgId); allow write: if false; }
    match /announcements/{id}{ allow read: if isSuperAdmin() || isMember(orgId); allow write: if false; }
    match /messages/{id}{ allow read: if isSuperAdmin() || isMember(orgId); allow write: if false; }
-   match /notifications/{id}{ allow read: if isSuperAdmin() || isMember(orgId); allow write: if false; }
+   match /notifications/{id}{ allow read: if isSuperAdmin() || (isMember(orgId) && (!('recipientUid' in resource.data) || resource.data.recipientUid == null || resource.data.recipientUid == '__all__' || resource.data.recipientUid == request.auth.uid)); allow write: if false; }
+   match /bankAccounts/{uid}{
+    allow read: if isSuperAdmin() || (isMember(orgId) && (request.auth.uid == uid || canPayOrgSalaries(orgId)));
+    allow write: if false;
+   }
+   match /hrDocuments/{id}{
+    allow read: if isSuperAdmin() || (isMember(orgId) && (resource.data.recipientUid == request.auth.uid || resource.data.issuedBy == request.auth.uid || resource.data.assignedToUid == request.auth.uid || isHrSupervisor(orgId) || canPayOrgSalaries(orgId)));
+    allow write: if false;
+   }
+   match /salaryPayments/{id}{
+    allow read: if isSuperAdmin() || (isMember(orgId) && (resource.data.memberUid == request.auth.uid || canPayOrgSalaries(orgId)));
+    allow write: if false;
+   }
    match /documents/{id}{
     allow read: if isSuperAdmin() || isMember(orgId); allow write: if false;
     match /versions/{vid}{ allow read: if isSuperAdmin() || isMember(orgId); allow write: if false; }

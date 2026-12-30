@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 import { getAdminAuth } from "@/lib/server/firebase-admin";
+import { checkRateLimit, getClientIp } from "@/lib/server/rate-limit";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -13,10 +14,20 @@ export async function POST(request: Request) {
     if (!match) {
       return NextResponse.json({ error: { message: "Sign in is required." } }, { status: 401 });
     }
+    let uid = "";
     try {
-      await getAdminAuth().verifyIdToken(match[1]);
+      const decoded = await getAdminAuth().verifyIdToken(match[1]);
+      uid = decoded.uid;
     } catch {
       return NextResponse.json({ error: { message: "Your session expired. Sign in again." } }, { status: 401 });
+    }
+
+    const limitRes = checkRateLimit(`upload:${uid}:${getClientIp(request)}`, 30, 60_000);
+    if (!limitRes.allowed) {
+      return NextResponse.json(
+        { error: { message: "Upload rate limit reached. Please wait a minute." } },
+        { status: 429, headers: { "Retry-After": String(limitRes.retryAfterSeconds) } }
+      );
     }
 
     const cloudName = process.env.CLOUDINARY_CLOUD_NAME?.trim();
@@ -39,10 +50,12 @@ export async function POST(request: Request) {
     const body = await request.json().catch(() => ({}));
     const folder =
       typeof body?.folder === "string" && body.folder.trim() ? body.folder.trim().slice(0, 120) : "orfice";
+    const deliveryType = body?.private === true ? "authenticated" : "upload";
 
     if (apiKey && apiSecret) {
       const timestamp = Math.floor(Date.now() / 1000);
       const params: string[] = [`folder=${folder}`, `timestamp=${timestamp}`];
+      if (deliveryType === "authenticated") params.push(`type=authenticated`);
       if (uploadPreset) params.push(`upload_preset=${uploadPreset}`);
       params.sort();
       const signature = createHash("sha1").update(`${params.join("&")}${apiSecret}`).digest("hex");
@@ -54,6 +67,7 @@ export async function POST(request: Request) {
           apiKey,
           timestamp,
           folder,
+          deliveryType,
           signature,
           ...(uploadPreset ? { uploadPreset } : {}),
         },

@@ -277,6 +277,60 @@ export default function AdminPortalPage() {
     }
   }
 
+  async function handleDownloadBackup() {
+    if (!auth?.currentUser) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const idToken = await auth.currentUser.getIdToken();
+      const res = await fetch("/api/admin/backup", {
+        headers: { Authorization: `Bearer ${idToken}` },
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error(body?.error?.message || "Could not export backup.");
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `orfice-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      setNotice("Full JSON backup downloaded.");
+    } catch (err: any) {
+      setError(err?.message || "Backup download failed.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleRunCron() {
+    if (!auth?.currentUser) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const idToken = await auth.currentUser.getIdToken();
+      const res = await fetch("/api/cron/run", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${idToken}` },
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(body?.error?.message || "Could not run scheduled tasks.");
+      }
+      setNotice(
+        `Scanned ${body.data.organizationsScanned} org(s): triggered ${body.data.rulesTriggered} automation rule(s), sent ${body.data.reportsSent} scheduled report(s).`
+      );
+    } catch (err: any) {
+      setError(err?.message || "Cron trigger failed.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   if (authorized === null) {
     return <main className="container">Loading Super Admin Portal…</main>;
   }
@@ -302,9 +356,17 @@ export default function AdminPortalPage() {
           <h1>Super Admin Portal</h1>
           <p className="muted">Inspect all tenants, enable or disable workspaces, manage platform users, and audit activity.</p>
         </div>
-        <button className="btn secondary" disabled={busy} onClick={() => loadDashboard()}>
-          Refresh data
-        </button>
+        <div className="row" style={{ flexWrap: "wrap" }}>
+          <button className="btn secondary" disabled={busy} onClick={handleRunCron}>
+            Run automations & reports
+          </button>
+          <button className="btn secondary" disabled={busy} onClick={handleDownloadBackup}>
+            Download backup (JSON)
+          </button>
+          <button className="btn secondary" disabled={busy} onClick={() => loadDashboard()}>
+            Refresh data
+          </button>
+        </div>
       </div>
 
       {error && <p className="error">{error}</p>}

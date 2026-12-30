@@ -14,6 +14,7 @@ import { taskActionHandlers } from "./actions-tasks";
 import { projectActionHandlers } from "./actions-projects";
 import { operationsActionHandlers } from "./actions-operations";
 import { moduleActionHandlers } from "./actions-modules";
+import { payrollActionHandlers } from "./actions-payroll";
 
 export { ActionError, type ActionContext, type Role };
 
@@ -802,7 +803,47 @@ export const actionHandlers: Record<string, (ctx: ActionContext) => Promise<unkn
       targetId: taskId,
       createdAt: FieldValue.serverTimestamp(),
     });
-    return { status: nextStatus };
+
+    let nextTaskId: string | null = null;
+    const interval = taskData.recurringInterval as string | undefined;
+    if (decision === "approve" && interval && ["daily", "weekly", "monthly"].includes(interval)) {
+      const baseDate =
+        taskData.dueAt && typeof (taskData.dueAt as Timestamp).toDate === "function"
+          ? (taskData.dueAt as Timestamp).toDate()
+          : new Date();
+      const nextDue = new Date(baseDate.getTime());
+      if (interval === "daily") nextDue.setDate(nextDue.getDate() + 1);
+      else if (interval === "weekly") nextDue.setDate(nextDue.getDate() + 7);
+      else if (interval === "monthly") nextDue.setMonth(nextDue.getMonth() + 1);
+
+      const nextRef = db.collection(`organizations/${orgId}/tasks`).doc();
+      await nextRef.create({
+        title: taskData.title,
+        description: taskData.description || "",
+        assigneeUids: Array.isArray(taskData.assigneeUids) ? taskData.assigneeUids : [],
+        departmentId: taskData.departmentId || null,
+        projectId: taskData.projectId || null,
+        milestoneId: taskData.milestoneId || null,
+        recurringInterval: interval,
+        priority: taskData.priority || "normal",
+        createdBy: taskData.createdBy || uid,
+        previousTaskId: taskId,
+        progress: 0,
+        status: "open",
+        dueAt: Timestamp.fromDate(nextDue),
+        createdAt: FieldValue.serverTimestamp(),
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+      await nextRef.collection("activity").add({
+        actorUid: uid,
+        type: "task.recurring_spawned",
+        note: `Automatically created next ${interval} occurrence`,
+        createdAt: FieldValue.serverTimestamp(),
+      });
+      nextTaskId = nextRef.id;
+    }
+
+    return { status: nextStatus, ...(nextTaskId ? { nextTaskId } : {}) };
   },
 
   async setSuperAdmin({ token, data }) {
@@ -985,4 +1026,5 @@ export const actionHandlers: Record<string, (ctx: ActionContext) => Promise<unkn
   ...projectActionHandlers,
   ...operationsActionHandlers,
   ...moduleActionHandlers,
+  ...payrollActionHandlers,
 };

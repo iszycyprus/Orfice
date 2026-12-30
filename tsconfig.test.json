@@ -18,7 +18,14 @@
     "src/lib/server/actions-projects.ts",
     "src/lib/server/actions-operations.ts",
     "src/lib/server/actions-modules.ts",
+    "src/lib/server/actions-payroll.ts",
     "src/lib/server/firebase-admin.ts",
+    "src/lib/server/push.ts",
+    "src/lib/server/notify.ts",
+    "src/lib/server/rate-limit.ts",
+    "src/lib/hr-templates.ts",
+    "src/lib/tour-steps.ts",
+    "src/lib/types.ts",
     "src/app/manifest.ts",
     "tests/**/*.ts"
   ]

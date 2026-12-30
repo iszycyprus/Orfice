@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { collection, getDocs, orderBy, query } from "firebase/firestore";
+import { collection, doc, getDoc, getDocs, orderBy, query, where } from "firebase/firestore";
 import { auth, db } from "@/lib/firebase/client";
 import {
   clockIn,
@@ -49,22 +49,39 @@ export default function OperationsPage() {
 
   const load = useCallback(async () => {
     if (!db || !auth?.currentUser) return;
-    const { orgId: id } = await resolveActiveOrganization();
+    const { orgId: id, isSuperAdmin } = await resolveActiveOrganization();
     if (!id) {
       setLoaded(true);
       return;
     }
     setOrgId(id);
+    const uid = auth.currentUser.uid;
+    const myMemberSnap = await getDoc(doc(db, "organizations", id, "members", uid));
+    const role = myMemberSnap.exists() ? (myMemberSnap.get("role") as string) : "staff";
+    const canSeeAllLeaves =
+      isSuperAdmin || ["owner", "executive", "hr_admin", "department_head"].includes(role);
+    const canSeeAllExpenses =
+      canSeeAllLeaves ||
+      role === "project_manager" ||
+      Boolean(myMemberSnap.get("canPaySalaries"));
+
+    const sortByTime = (rows: any[]) =>
+      rows.sort((a, b) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0));
+
     const [aSnap, lSnap, eSnap, pSnap, dSnap] = await Promise.all([
       getDocs(query(collection(db, "organizations", id, "attendance"), orderBy("createdAt", "desc"))),
-      getDocs(query(collection(db, "organizations", id, "leaveRequests"), orderBy("createdAt", "desc"))),
-      getDocs(query(collection(db, "organizations", id, "expenses"), orderBy("createdAt", "desc"))),
+      canSeeAllLeaves
+        ? getDocs(query(collection(db, "organizations", id, "leaveRequests"), orderBy("createdAt", "desc")))
+        : getDocs(query(collection(db, "organizations", id, "leaveRequests"), where("uid", "==", uid))),
+      canSeeAllExpenses
+        ? getDocs(query(collection(db, "organizations", id, "expenses"), orderBy("createdAt", "desc")))
+        : getDocs(query(collection(db, "organizations", id, "expenses"), where("uid", "==", uid))),
       getDocs(collection(db, "organizations", id, "projects")),
       getDocs(collection(db, "organizations", id, "departments")),
     ]);
     setAttendance(aSnap.docs.map((x) => ({ id: x.id, ...x.data() })));
-    setLeaves(lSnap.docs.map((x) => ({ id: x.id, ...x.data() })));
-    setExpenses(eSnap.docs.map((x) => ({ id: x.id, ...x.data() })));
+    setLeaves(sortByTime(lSnap.docs.map((x) => ({ id: x.id, ...x.data() }))));
+    setExpenses(sortByTime(eSnap.docs.map((x) => ({ id: x.id, ...x.data() }))));
     setProjects(pSnap.docs.map((x) => ({ id: x.id, ...x.data() })));
     setDepartments(dSnap.docs.map((x) => ({ id: x.id, ...x.data() })));
     setLoaded(true);

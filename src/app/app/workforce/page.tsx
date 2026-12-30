@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { collection, getDocs, orderBy, query } from "firebase/firestore";
 import { auth, db } from "@/lib/firebase/client";
@@ -671,7 +672,10 @@ export default function WorkforcePage() {
             <div className="field"><label>Profile picture (Cloudinary)</label><input type="file" accept="image/*" onChange={(e) => setMyPhotoFile(e.target.files?.[0] || null)} /></div>
             <div className="field"><label>Display name</label><input required value={name} onChange={(e) => setName(e.target.value)} /></div>
             <div className="field"><label>Phone</label><input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+234…" /></div>
-            <button className="btn secondary" disabled={busy}>Save profile</button>
+            <div className="row" style={{ justifyContent: "flex-start", flexWrap: "wrap" }}>
+              <button className="btn secondary" disabled={busy}>Save profile</button>
+              <Link href="/app/payroll" className="btn secondary">Bank details & HR inbox</Link>
+            </div>
           </form>
         </section>
       </div>
