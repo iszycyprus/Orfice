@@ -1,0 +1,52 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "ORFFICE",
+  "version": "1.0.0",
+  "identifier": "online.ucomp.orfice.desktop",
+  "build": {
+    "frontendDist": "./ui"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "ORFFICE",
+        "url": "https://orfice.ucomp.online/app",
+        "width": 1280,
+        "height": 820,
+        "minWidth": 900,
+        "minHeight": 620,
+        "center": true,
+        "resizable": true,
+        "fullscreen": false,
+        "decorations": true,
+        "visible": true
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis", "msi"],
+    "shortDescription": "ORFFICE multi-tenant workspace platform",
+    "longDescription": "Desktop client for ORFFICE — tasks, projects, attendance, HR, payroll, leaderboard, and executive intelligence.",
+    "publisher": "ORFFICE",
+    "copyright": "Copyright © 2026 ORFFICE",
+    "category": "Business",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": ["English"]
+      }
+    }
+  }
+}
