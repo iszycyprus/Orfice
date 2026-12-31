@@ -11,6 +11,7 @@ import {
   type ActionContext,
   type Role,
 } from "./action-utils";
+import { getPlanSpec } from "../plans";
 
 interface ModuleSpec {
   collection: string;
@@ -413,7 +414,8 @@ export const moduleActionHandlers: Record<string, (ctx: ActionContext) => Promis
     const db = getAdminDb();
     const orgId = clean(data?.organizationId, 128);
     const plan = ["starter", "growth", "enterprise"].includes(data?.plan) ? data.plan : "starter";
-    const seatLimit = Math.max(1, Number(data?.seatLimit ?? 25));
+    const defaultSeats = getPlanSpec(plan).seatLimit;
+    const seatLimit = Math.max(1, Number(data?.seatLimit ?? defaultSeats));
     const billingStatus = ["trial", "active", "past_due"].includes(data?.billingStatus) ? data.billingStatus : "active";
 
     const ref = db.doc(`organizations/${orgId}`);

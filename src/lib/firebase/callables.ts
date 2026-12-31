@@ -287,11 +287,39 @@ export interface AdminPendingInvitation {
   jobTitle: string;
 }
 
+export interface AdminPaymentRequest {
+  id: string;
+  organizationId: string;
+  organizationName: string;
+  plan: string;
+  interval: string;
+  currency: string;
+  amount: number;
+  reference: string;
+  senderName: string;
+  receiptUrl: string;
+  receiptFileName: string;
+  status: string;
+  submittedByEmail: string;
+}
+
+export interface GatewayStatus {
+  paystackConfigured: boolean;
+  paystackMasked: string;
+  stripeConfigured: boolean;
+  stripeMasked: string;
+  stripeWebhookConfigured: boolean;
+  stripeWebhookMasked: string;
+}
+
 export async function getAdminDashboardData() {
   return callable<Record<string, never>, {
     organizations: AdminTenantSummary[];
     users: AdminPlatformUser[];
     invitations: AdminPendingInvitation[];
+    billingAccount: Record<string, string> | null;
+    paymentRequests: AdminPaymentRequest[];
+    gatewayStatus?: GatewayStatus;
   }>("getAdminDashboardData")({});
 }
 
@@ -431,4 +459,51 @@ export async function updateCompanyCharter(input: {
   policyFileName?: string;
 }) {
   return callable<typeof input, { success: boolean }>("updateCompanyCharter")(input);
+}
+
+export async function updatePlatformBillingAccount(input: {
+  ngnBankName: string;
+  ngnAccountNumber: string;
+  ngnAccountName: string;
+  usdBankName?: string;
+  usdAccountNumber?: string;
+  usdAccountName?: string;
+  usdRoutingInfo?: string;
+  instructions?: string;
+}) {
+  return callable<typeof input, { success: boolean }>("updatePlatformBillingAccount")(input);
+}
+
+export async function submitManualPaymentProof(input: {
+  organizationId: string;
+  plan: "starter" | "growth" | "enterprise";
+  interval: "monthly" | "annual";
+  currency: "NGN" | "USD";
+  receiptUrl: string;
+  receiptPublicId?: string;
+  receiptFileName?: string;
+  reference?: string;
+  senderName?: string;
+}) {
+  return callable<typeof input, { submissionId: string; expiresAtMillis: number }>("submitManualPaymentProof")(input);
+}
+
+export async function confirmManualPayment(input: {
+  organizationId: string;
+  submissionId: string;
+  decision: "confirm" | "reject";
+  reason?: string;
+}) {
+  return callable<typeof input, { status: string; plan?: string; seatLimit?: number }>("confirmManualPayment")(input);
+}
+
+export async function updatePaymentGatewayKeys(input: {
+  paystackSecretKey?: string;
+  stripeSecretKey?: string;
+  stripeWebhookSecret?: string;
+  clearPaystack?: boolean;
+  clearStripe?: boolean;
+  clearStripeWebhook?: boolean;
+}) {
+  return callable<typeof input, GatewayStatus>("updatePaymentGatewayKeys")(input);
 }

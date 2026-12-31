@@ -176,6 +176,20 @@ export const TOUR_STEPS: TourStep[] = [
     keywords: ["suggestion", "anonymous", "feedback", "box", "speak up", "complaint", "whistleblow", "idea"],
   },
   {
+    id: "billing",
+    route: "/app/billing",
+    label: "Billing",
+    title: "Tenant Plans, Trial & Billing",
+    audience: "Owner & Executives",
+    summary: "Manage your 7-day trial, flat Starter/Growth/Enterprise tiers, seat limits, and pay in NGN (Paystack) or USD (Stripe).",
+    capabilities: [
+      "View current plan, active seat usage, and remaining trial days",
+      "Upgrade anytime via Paystack (NGN) or Stripe (USD) with monthly or annual billing",
+      "Download and review verified subscription invoices",
+    ],
+    keywords: ["billing", "plan", "payment", "paystack", "stripe", "upgrade", "trial", "seats", "invoice", "subscription"],
+  },
+  {
     id: "suite",
     route: "/app/suite",
     label: "Suite",

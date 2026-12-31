@@ -58,6 +58,14 @@ service cloud.firestore {
     allow read: if isSuperAdmin() || isMember(orgId);
     allow write: if false;
    }
+   match /invoices/{id}{
+    allow read: if isSuperAdmin() || canManageOrg(orgId);
+    allow write: if false;
+   }
+   match /paymentSubmissions/{id}{
+    allow read: if isSuperAdmin() || canManageOrg(orgId);
+    allow write: if false;
+   }
    match /documents/{id}{
     allow read: if isSuperAdmin() || isMember(orgId); allow write: if false;
     match /versions/{vid}{ allow read: if isSuperAdmin() || isMember(orgId); allow write: if false; }
@@ -85,6 +93,9 @@ service cloud.firestore {
    match /auditLogs/{id}{ allow read: if canManageOrg(orgId); allow write: if false; }
    match /{document=**}{ allow read, write: if false; }
   }
+  match /platformSettings/{id}{ allow read: if signedIn(); allow write: if false; }
+  match /platformSecrets/{id}{ allow read, write: if false; }
+  match /platformPaymentRequests/{id}{ allow read: if isSuperAdmin(); allow write: if false; }
   match /invitations/{id}{ allow read: if isSuperAdmin(); allow write: if false; }
   match /{document=**}{ allow read, write: if false; }
  }

@@ -9,6 +9,9 @@ import { checkRateLimit } from "../src/lib/server/rate-limit";
 import { hashSubscriptionEndpoint } from "../src/lib/server/push";
 import { computePeriodProductivity, getPeriodRange, getTaskPoints } from "../src/lib/productivity";
 import { sanitizeCloudinaryFolder, timingSafeMatches } from "../src/lib/server/security";
+import { getPlanPrice, getPlanSpec, getTrialDaysRemaining, hasPlanFeature } from "../src/lib/plans";
+import { decryptGatewaySecret, encryptGatewaySecret, maskGatewaySecret, verifyPaystackSignature, verifyStripeSignature } from "../src/lib/server/billing";
+import { createHmac } from "node:crypto";
 
 function mockToken(overrides: Partial<DecodedIdToken> = {}): DecodedIdToken {
   return {
@@ -121,6 +124,10 @@ test("actionHandlers registers all expected ORFICE platform and module actions",
     "submitAnonymousSuggestion",
     "updateSuggestionStatus",
     "updateCompanyCharter",
+    "updatePlatformBillingAccount",
+    "submitManualPaymentProof",
+    "confirmManualPayment",
+    "updatePaymentGatewayKeys",
   ];
 
   for (const name of expectedActions) {
@@ -213,11 +220,12 @@ test("buildPartlyFilledHrTemplate pre-fills appointment letter, query, and paysl
 });
 
 test("TOUR_STEPS covers core workspace routes and matchGuideTopic resolves intent", () => {
-  assert.equal(TOUR_STEPS.length, 12);
+  assert.equal(TOUR_STEPS.length, 13);
   assert.ok(TOUR_STEPS.some((s) => s.route === "/app/payroll"));
   assert.ok(TOUR_STEPS.some((s) => s.route === "/app/leaderboard"));
   assert.ok(TOUR_STEPS.some((s) => s.route === "/app/suggestions"));
   assert.ok(TOUR_STEPS.some((s) => s.route === "/app/culture"));
+  assert.ok(TOUR_STEPS.some((s) => s.route === "/app/billing"));
   assert.equal(matchGuideTopic("how do i upload my bank account and pay salaries").step.route, "/app/payroll");
   assert.equal(matchGuideTopic("how to clock in and apply for leave").step.route, "/app/operations");
   assert.equal(matchGuideTopic("where do I review tasks and submit evidence").step.route, "/app/tasks");
@@ -304,4 +312,47 @@ test("security helpers enforce timing-safe comparison and block folder traversal
   assert.equal(sanitizeCloudinaryFolder("orfice/org1/tasks/t1"), "orfice/org1/tasks/t1");
   assert.throws(() => sanitizeCloudinaryFolder("orfice/../secret"));
   assert.throws(() => sanitizeCloudinaryFolder("orfice/org1&type=upload"));
+});
+
+test("tenant plans, 7-day trial, and payment webhook signatures behave accurately", () => {
+  assert.equal(getPlanSpec("starter").seatLimit, 25);
+  assert.equal(getPlanSpec("growth").seatLimit, 100);
+  assert.equal(getPlanSpec("enterprise").seatLimit, 500);
+  assert.equal(getPlanPrice("starter", "NGN", "monthly"), 12500);
+  assert.equal(getPlanPrice("growth", "NGN", "monthly"), 37500);
+  assert.equal(getPlanPrice("growth", "USD", "annual"), 375);
+  assert.equal(getPlanPrice("enterprise", "NGN", "monthly"), 90000);
+
+  const now = Date.UTC(2026, 0, 1);
+  const trialOrg = {
+    plan: "starter",
+    billingStatus: "trial",
+    trialEndsAt: new Date(now + 5 * 86_400_000),
+  };
+  assert.equal(getTrialDaysRemaining(trialOrg, now), 5);
+  assert.equal(hasPlanFeature(trialOrg, "ai_assistant", now), true);
+
+  const expiredStarter = {
+    plan: "starter",
+    billingStatus: "active",
+  };
+  assert.equal(hasPlanFeature(expiredStarter, "core_workspace", now), true);
+  assert.equal(hasPlanFeature(expiredStarter, "payroll", now), false);
+
+  const payload = JSON.stringify({ event: "charge.success" });
+  const paystackSig = createHmac("sha512", "sk_test_123").update(payload).digest("hex");
+  assert.equal(verifyPaystackSignature(payload, paystackSig, "sk_test_123"), true);
+  assert.equal(verifyPaystackSignature(payload, "bad", "sk_test_123"), false);
+
+  const ts = Math.floor(Date.now() / 1000);
+  const stripeSig = createHmac("sha256", "whsec_123").update(`${ts}.${payload}`).digest("hex");
+  assert.equal(verifyStripeSignature(payload, `t=${ts},v1=${stripeSig}`, "whsec_123"), true);
+  assert.equal(verifyStripeSignature(payload, `t=${ts},v1=deadbeef`, "whsec_123"), false);
+
+  const rawKey = "sk_test_example_secret_123456";
+  const encrypted = encryptGatewaySecret(rawKey);
+  assert.notEqual(encrypted, rawKey);
+  assert.equal(decryptGatewaySecret(encrypted), rawKey);
+  assert.equal(maskGatewaySecret(rawKey), "sk_t••••3456");
+  assert.equal(maskGatewaySecret(""), "");
 });

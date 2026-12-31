@@ -32,6 +32,60 @@ export interface Organization {
   timezone: string;
   currency: string;
   ownerUid: string;
+  plan?: "starter" | "growth" | "enterprise";
+  seatLimit?: number;
+  billingStatus?: "trial" | "active" | "past_due";
+  billingCurrency?: "NGN" | "USD";
+  billingProvider?: "paystack" | "stripe" | "manual";
+  trialEndsAt?: unknown;
+  currentPeriodEnd?: unknown;
+  createdAt?: unknown;
+}
+
+export interface BillingInvoice {
+  id: string;
+  plan: "starter" | "growth" | "enterprise";
+  interval: "monthly" | "annual";
+  currency: "NGN" | "USD";
+  amount: number;
+  provider: "paystack" | "stripe" | "manual";
+  reference: string;
+  status: "paid" | "pending" | "failed";
+  paidByEmail?: string;
+  createdAt?: unknown;
+}
+
+export interface PlatformBillingAccount {
+  ngnBankName: string;
+  ngnAccountNumber: string;
+  ngnAccountName: string;
+  usdBankName?: string;
+  usdAccountNumber?: string;
+  usdAccountName?: string;
+  usdRoutingInfo?: string;
+  instructions?: string;
+  updatedAt?: unknown;
+}
+
+export interface ManualPaymentSubmission {
+  id: string;
+  organizationId: string;
+  organizationName: string;
+  plan: "starter" | "growth" | "enterprise";
+  interval: "monthly" | "annual";
+  currency: "NGN" | "USD";
+  amount: number;
+  reference?: string;
+  senderName?: string;
+  receiptUrl: string;
+  receiptPublicId?: string;
+  receiptFileName?: string;
+  status: "pending" | "confirmed" | "rejected";
+  rejectionReason?: string;
+  submittedByUid: string;
+  submittedByEmail: string;
+  expiresAt?: unknown;
+  confirmedAt?: unknown;
   createdAt?: unknown;
 }
 

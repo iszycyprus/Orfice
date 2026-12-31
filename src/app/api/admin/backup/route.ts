@@ -21,6 +21,7 @@ const ORG_SUBCOLLECTIONS = [
   "salaryPayments",
   "suggestions",
   "settings",
+  "invoices",
   "announcements",
   "notifications",
   "documents",

@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import { NextResponse } from "next/server";
+import { getPaymentGatewayConfig } from "@/lib/server/billing";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -10,6 +11,8 @@ export async function GET() {
   const adminConfigured = Boolean(
     process.env.FIREBASE_SERVICE_ACCOUNT_KEY?.trim() || (credPath && existsSync(credPath))
   );
+
+  const gatewayCfg = adminConfigured ? await getPaymentGatewayConfig().catch(() => null) : null;
 
   return NextResponse.json({
     ok: true,
@@ -31,6 +34,8 @@ export async function GET() {
           process.env.CLOUDINARY_UPLOAD_PRESET?.trim())
     ),
     appCheckConfigured: Boolean(process.env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY?.trim()),
+    billingPaystackConfigured: Boolean(gatewayCfg?.paystackSecretKey || process.env.PAYSTACK_SECRET_KEY?.trim()),
+    billingStripeConfigured: Boolean(gatewayCfg?.stripeSecretKey || process.env.STRIPE_SECRET_KEY?.trim()),
     timestamp: new Date().toISOString(),
   });
 }

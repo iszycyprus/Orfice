@@ -16,6 +16,9 @@ import { operationsActionHandlers } from "./actions-operations";
 import { moduleActionHandlers } from "./actions-modules";
 import { payrollActionHandlers } from "./actions-payroll";
 import { suggestionActionHandlers } from "./actions-suggestions";
+import { billingActionHandlers } from "./actions-billing";
+import { getPaymentGatewayConfig, maskGatewaySecret } from "./billing";
+import { getPlanSpec, TRIAL_DAYS } from "../plans";
 
 export { ActionError, type ActionContext, type Role };
 
@@ -109,6 +112,28 @@ async function assertNotActiveMember(orgId: string, email: string) {
   }
 }
 
+async function assertSeatAvailable(orgId: string, includePending = false) {
+  const db = getAdminDb();
+  const [orgSnap, activeCountSnap, pendingCountSnap] = await Promise.all([
+    db.doc(`organizations/${orgId}`).get(),
+    db.collection(`organizations/${orgId}/members`).where("status", "==", "active").count().get(),
+    includePending
+      ? db.collection("invitations").where("organizationId", "==", orgId).where("status", "==", "pending").count().get()
+      : Promise.resolve(null),
+  ]);
+  if (!orgSnap.exists) throw new ActionError("not-found", "Organisation not found.");
+  const plan = (orgSnap.get("plan") as string) || "starter";
+  const seatLimit = Number(orgSnap.get("seatLimit")) || getPlanSpec(plan).seatLimit;
+  const activeCount = activeCountSnap.data().count;
+  const pendingCount = pendingCountSnap ? pendingCountSnap.data().count : 0;
+  if (activeCount + pendingCount >= seatLimit) {
+    throw new ActionError(
+      "failed-precondition",
+      `Seat limit reached (${activeCount} active${pendingCount ? ` + ${pendingCount} pending` : ""} of ${seatLimit} seats). Upgrade your plan in Billing to add more staff.`
+    );
+  }
+}
+
 export const actionHandlers: Record<string, (ctx: ActionContext) => Promise<unknown>> = {
   async createOrganization({ uid, token, data }) {
     const db = getAdminDb();
@@ -170,6 +195,10 @@ export const actionHandlers: Record<string, (ctx: ActionContext) => Promise<unkn
         country: "Nigeria",
         timezone: "Africa/Lagos",
         currency: "NGN",
+        plan: "starter",
+        seatLimit: getPlanSpec("starter").seatLimit,
+        billingStatus: "trial",
+        trialEndsAt: Timestamp.fromDate(new Date(Date.now() + TRIAL_DAYS * 24 * 60 * 60 * 1000)),
         ownerUid,
         createdAt: FieldValue.serverTimestamp(),
         updatedAt: FieldValue.serverTimestamp(),
@@ -245,6 +274,7 @@ export const actionHandlers: Record<string, (ctx: ActionContext) => Promise<unkn
       throw new ActionError("invalid-argument", "Enter a valid email address.");
     }
     await assertNotActiveMember(orgId, email);
+    await assertSeatAvailable(orgId, true);
     const role = data?.role as Role;
     if (!validRoles.includes(role)) {
       throw new ActionError("invalid-argument", "The selected role cannot be assigned.");
@@ -339,6 +369,7 @@ export const actionHandlers: Record<string, (ctx: ActionContext) => Promise<unkn
       throw new ActionError("invalid-argument", "Enter a valid email address.");
     }
     await assertNotActiveMember(orgId, email);
+    await assertSeatAvailable(orgId, false);
     const displayName = clean(data?.displayName, 80);
     const role = data?.role as Role;
     if (!validRoles.includes(role)) {
@@ -444,6 +475,10 @@ export const actionHandlers: Record<string, (ctx: ActionContext) => Promise<unkn
     const matches = await db.collection("invitations").where("tokenHash", "==", tokenHash).limit(1).get();
     if (matches.empty) throw new ActionError("not-found", "This invitation is invalid or has already been used.");
     const invRef = matches.docs[0].ref;
+    const preOrgId = matches.docs[0].get("organizationId") as string | undefined;
+    if (preOrgId) {
+      await assertSeatAvailable(preOrgId, false);
+    }
     let orgId = "";
     await db.runTransaction(async (tx: Transaction) => {
       const invSnap = await tx.get(invRef);
@@ -967,12 +1002,16 @@ export const actionHandlers: Record<string, (ctx: ActionContext) => Promise<unkn
     const auth = getAdminAuth();
     const db = getAdminDb();
 
-    const [orgsSnap, usersSnap, invitesSnap, authList] = await Promise.all([
-      db.collection("organizations").get(),
-      db.collection("users").get(),
-      db.collection("invitations").where("status", "==", "pending").get(),
-      auth.listUsers(1000),
-    ]);
+    const [orgsSnap, usersSnap, invitesSnap, authList, billingAccountSnap, paymentQueueSnap, gatewayCfg] =
+      await Promise.all([
+        db.collection("organizations").get(),
+        db.collection("users").get(),
+        db.collection("invitations").where("status", "==", "pending").get(),
+        auth.listUsers(1000),
+        db.doc("platformSettings/billing").get(),
+        db.collection("platformPaymentRequests").orderBy("createdAt", "desc").limit(50).get(),
+        getPaymentGatewayConfig(),
+      ]);
 
     const organizations = await Promise.all(
       orgsSnap.docs.map(async (orgDoc: QueryDocumentSnapshot) => {
@@ -1027,7 +1066,40 @@ export const actionHandlers: Record<string, (ctx: ActionContext) => Promise<unkn
       };
     });
 
-    return { organizations, users, invitations };
+    const paymentRequests = paymentQueueSnap.docs.map((p: QueryDocumentSnapshot) => {
+      const d = p.data();
+      return {
+        id: p.id,
+        organizationId: (d.organizationId as string) || "",
+        organizationName: (d.organizationName as string) || "",
+        plan: (d.plan as string) || "starter",
+        interval: (d.interval as string) || "monthly",
+        currency: (d.currency as string) || "NGN",
+        amount: Number(d.amount || 0),
+        reference: (d.reference as string) || "",
+        senderName: (d.senderName as string) || "",
+        receiptUrl: (d.receiptUrl as string) || "",
+        receiptFileName: (d.receiptFileName as string) || "",
+        status: (d.status as string) || "pending",
+        submittedByEmail: (d.submittedByEmail as string) || "",
+      };
+    });
+
+    return {
+      organizations,
+      users,
+      invitations,
+      billingAccount: billingAccountSnap.exists ? billingAccountSnap.data() : null,
+      paymentRequests,
+      gatewayStatus: {
+        paystackConfigured: Boolean(gatewayCfg.paystackSecretKey),
+        paystackMasked: maskGatewaySecret(gatewayCfg.paystackSecretKey),
+        stripeConfigured: Boolean(gatewayCfg.stripeSecretKey),
+        stripeMasked: maskGatewaySecret(gatewayCfg.stripeSecretKey),
+        stripeWebhookConfigured: Boolean(gatewayCfg.stripeWebhookSecret),
+        stripeWebhookMasked: maskGatewaySecret(gatewayCfg.stripeWebhookSecret),
+      },
+    };
   },
   ...workforceActionHandlers,
   ...taskActionHandlers,
@@ -1036,4 +1108,5 @@ export const actionHandlers: Record<string, (ctx: ActionContext) => Promise<unkn
   ...moduleActionHandlers,
   ...payrollActionHandlers,
   ...suggestionActionHandlers,
+  ...billingActionHandlers,
 };
