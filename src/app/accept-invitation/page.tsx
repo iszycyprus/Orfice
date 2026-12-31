@@ -8,6 +8,7 @@ import { auth, configured } from "@/lib/firebase/client";
 import { loginUser, logoutUser, registerUser, resetPassword } from "@/lib/firebase/auth";
 import { acceptInvitation } from "@/lib/firebase/callables";
 import { PasswordInput } from "@/components/password-input";
+import { BrandLogo } from "@/components/brand-logo";
 
 interface InvitePreview {
   organizationName: string;
@@ -158,7 +159,7 @@ function AcceptInvitationInner() {
   return (
     <main className="shell">
       <div className="auth-card" style={{ width: "min(520px, calc(100% - 32px))" }}>
-        <Link href="/" className="brand">ORF<span>F</span>ICE</Link>
+        <Link href="/" style={{ display: "inline-flex", alignItems: "center" }}><BrandLogo height={34} /></Link>
         <h1>{preview ? `Join ${preview.organizationName}` : "Accept your invitation"}</h1>
         <p className="muted">
           {preview

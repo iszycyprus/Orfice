@@ -10,16 +10,20 @@ import { WorkspaceSwitcher } from "@/components/workspace-switcher";
 import { Avatar } from "@/components/avatar";
 import { NotificationBell } from "@/components/notification-bell";
 import { TourGuide } from "@/components/tour-guide";
+import { BrandLogo } from "@/components/brand-logo";
 
 const NAV_ITEMS = [
   { href: "/app", label: "Overview" },
+  { href: "/app/culture", label: "Vision & Policy" },
   { href: "/app/intelligence", label: "Intelligence" },
+  { href: "/app/leaderboard", label: "Leaderboard" },
   { href: "/app/tasks", label: "Tasks" },
   { href: "/app/projects", label: "Projects" },
   { href: "/app/operations", label: "Operations" },
   { href: "/app/payroll", label: "Payroll & HR" },
   { href: "/app/workforce", label: "Workforce" },
   { href: "/app/departments", label: "Departments" },
+  { href: "/app/suggestions", label: "Suggestions" },
   { href: "/app/suite", label: "Suite" },
 ];
 
@@ -29,5 +33,5 @@ const NAV_ITEMS = [
  async function logout(){await logoutUser();router.push("/login");}
  if(!ready)return <div className="container">Loading ORFFICE…</div>;
  if(!user)return null;
- return <div className="shell"><header className="topbar"><Link href="/app" className="brand">ORF<span>F</span>ICE</Link><div className="row"><WorkspaceSwitcher/><TourGuide currentPath={pathname}/><NotificationBell/>{superAdmin&&<Link href="/app/admin" className="pill" style={{textDecoration:"none"}}>Super Admin</Link>}<Avatar name={user.displayName} email={user.email} photoURL={user.photoURL} size={30}/><span className="muted" style={{fontSize:13}}>{user.displayName||user.email}</span><button className="btn secondary" onClick={logout}>Sign out</button></div></header><div className="container" style={{paddingTop:20,paddingBottom:0}}><nav className="nav">{NAV_ITEMS.map((item)=><Link key={item.href} href={item.href} className={[pathname===item.href?"active":"",tourRoute===item.href?"tour-highlight":""].filter(Boolean).join(" ")}>{item.label}</Link>)}{superAdmin&&<Link href="/app/admin" className={pathname==="/app/admin"?"active":""}>Admin Portal</Link>}</nav></div>{children}</div>;
+ return <div className="shell"><header className="topbar"><Link href="/app" style={{display:"inline-flex",alignItems:"center"}}><BrandLogo height={30} /></Link><div className="row"><WorkspaceSwitcher/><TourGuide currentPath={pathname}/><NotificationBell/>{superAdmin&&<Link href="/app/admin" className="pill" style={{textDecoration:"none"}}>Super Admin</Link>}<Avatar name={user.displayName} email={user.email} photoURL={user.photoURL} size={30}/><span className="muted" style={{fontSize:13}}>{user.displayName||user.email}</span><button className="btn secondary" onClick={logout}>Sign out</button></div></header><div className="container" style={{paddingTop:20,paddingBottom:0}}><nav className="nav">{NAV_ITEMS.map((item)=><Link key={item.href} href={item.href} className={[pathname===item.href?"active":"",tourRoute===item.href?"tour-highlight":""].filter(Boolean).join(" ")}>{item.label}</Link>)}{superAdmin&&<Link href="/app/admin" className={pathname==="/app/admin"?"active":""}>Admin Portal</Link>}</nav></div>{children}</div>;
 }

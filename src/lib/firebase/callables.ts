@@ -94,9 +94,12 @@ export async function createTask(input: {
   organizationId: string; title: string; description?: string;
   assigneeUids: string[]; departmentId?: string; projectId?: string;
   milestoneId?: string; recurringInterval?: "none" | "daily" | "weekly" | "monthly";
-  dueAt?: string; priority: TaskPriority;
+  dueAt?: string; priority: TaskPriority; points?: number;
 }) {
   return callable<typeof input, { taskId: string }>("createTask")(input);
+}
+export async function updateTaskPoints(input: { organizationId: string; taskId: string; points: number }) {
+  return callable<typeof input, { taskId: string; points: number }>("updateTaskPoints")(input);
 }
 export async function reassignTask(input: { organizationId: string; taskId: string; assigneeUids: string[] }) {
   return callable<typeof input, { success: boolean }>("reassignTask")(input);
@@ -395,4 +398,37 @@ export async function savePushSubscription(input: {
 
 export async function removePushSubscription(input: { endpoint: string }) {
   return callable<typeof input, { removed: boolean }>("removePushSubscription")(input);
+}
+
+export async function submitAnonymousSuggestion(input: {
+  organizationId: string;
+  category: string;
+  title?: string;
+  message: string;
+}) {
+  return callable<typeof input, { suggestionId: string; submitted: boolean }>("submitAnonymousSuggestion")(input);
+}
+
+export async function updateSuggestionStatus(input: {
+  organizationId: string;
+  suggestionId: string;
+  status: "new" | "reviewing" | "planned" | "implemented" | "declined";
+  managementResponse?: string;
+}) {
+  return callable<typeof input, { suggestionId: string; status: string }>("updateSuggestionStatus")(input);
+}
+
+export async function updateCompanyCharter(input: {
+  organizationId: string;
+  vision: string;
+  mission: string;
+  coreValues: string;
+  managementPolicy: string;
+  goals: string;
+  plans: string;
+  policyUrl?: string;
+  policyPublicId?: string;
+  policyFileName?: string;
+}) {
+  return callable<typeof input, { success: boolean }>("updateCompanyCharter")(input);
 }

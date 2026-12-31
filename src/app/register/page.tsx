@@ -6,6 +6,7 @@ import { registerUser } from "@/lib/firebase/auth";
 import { acceptInvitation } from "@/lib/firebase/callables";
 import { configured } from "@/lib/firebase/client";
 import { PasswordInput } from "@/components/password-input";
+import { BrandLogo } from "@/components/brand-logo";
 
 export default function RegisterPage() {
     const router = useRouter(); const [mode, setMode] = useState<"tenant" | "employee">("tenant"); const [name, setName] = useState(""); const [email, setEmail] = useState(""); const [password, setPassword] = useState(""); const [inviteToken, setInviteToken] = useState(""); const [error, setError] = useState(""); const [busy, setBusy] = useState(false);
@@ -22,7 +23,7 @@ export default function RegisterPage() {
             }
         } catch (err: any) { setError(err.message || "Unable to create account."); } finally { setBusy(false); }
     }
-    return <main className="shell"><div className="auth-card"><Link href="/" className="brand">ORF<span>F</span>ICE</Link><h1>Create your account</h1><p className="muted">{mode === "tenant" ? "Register to set up a new company workspace on ORFFICE." : "Register with your invited email to join your company workspace."}</p>
+    return <main className="shell"><div className="auth-card"><Link href="/" style={{display:"inline-flex",alignItems:"center"}}><BrandLogo height={34} /></Link><h1>Create your account</h1><p className="muted">{mode === "tenant" ? "Register to set up a new company workspace on ORFFICE." : "Register with your invited email to join your company workspace."}</p>
         {!configured && <div className="error">Firebase is not configured. Add your Firebase web app settings to .env.local.</div>}
         <div className="row" style={{ margin: "16px 0 8px" }}>
             <button type="button" className={mode === "tenant" ? "btn" : "btn secondary"} style={{ flex: 1 }} onClick={() => setMode("tenant")}>Create organisation</button>

@@ -77,4 +77,40 @@ export const taskActionHandlers: Record<string, (ctx: ActionContext) => Promise<
     });
     return { commentId: commentRef.id };
   },
+
+  async updateTaskPoints({ uid, token, data }) {
+    const db = getAdminDb();
+    const orgId = clean(data?.organizationId, 128);
+    const taskId = clean(data?.taskId, 128);
+    await requireRole(orgId, uid, ["owner", "executive", "department_head", "team_lead", "project_manager"], token);
+
+    const rawPoints = Number(data?.points);
+    if (!Number.isFinite(rawPoints) || rawPoints < 0 || rawPoints > 1000) {
+      throw new ActionError("invalid-argument", "Task points must be a number between 0 and 1000.");
+    }
+    const points = Math.round(rawPoints);
+
+    const ref = db.doc(`organizations/${orgId}/tasks/${taskId}`);
+    const snap = await ref.get();
+    if (!snap.exists) throw new ActionError("not-found", "Task not found.");
+
+    await ref.update({
+      points,
+      updatedAt: FieldValue.serverTimestamp(),
+    });
+    await ref.collection("activity").add({
+      actorUid: uid,
+      type: "task.points_updated",
+      note: `Task points set to ${points} pts`,
+      createdAt: FieldValue.serverTimestamp(),
+    });
+    await db.collection(`organizations/${orgId}/auditLogs`).add({
+      actorUid: uid,
+      action: "task.points_updated",
+      targetId: taskId,
+      reason: `${points} pts`,
+      createdAt: FieldValue.serverTimestamp(),
+    });
+    return { taskId, points };
+  },
 };

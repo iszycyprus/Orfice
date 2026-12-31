@@ -627,4 +627,52 @@ export const moduleActionHandlers: Record<string, (ctx: ActionContext) => Promis
       source: "rules",
     };
   },
+
+  /** Saves company Vision, Mission, Core Values, Management Policy, Goals & Plans readable by all staff. */
+  async updateCompanyCharter({ uid, token, data }) {
+    const db = getAdminDb();
+    const orgId = clean(data?.organizationId, 128);
+    const actor = await requireRole(orgId, uid, ["owner", "executive", "hr_admin"], token);
+
+    const vision = cleanOptional(data?.vision, 2000);
+    const mission = cleanOptional(data?.mission, 2000);
+    const coreValues = cleanOptional(data?.coreValues, 4000);
+    const managementPolicy = cleanOptional(data?.managementPolicy, 8000);
+    const goals = cleanOptional(data?.goals, 4000);
+    const plans = cleanOptional(data?.plans, 6000);
+
+    const policyPublicId = cleanOptional(data?.policyPublicId, 240);
+    const policyUrl =
+      typeof data?.policyUrl === "string" && data.policyUrl.trim()
+        ? verifyMediaUrl(data.policyUrl, policyPublicId || undefined)
+        : "";
+    const policyFileName = cleanOptional(data?.policyFileName, 180);
+
+    const ref = db.doc(`organizations/${orgId}/settings/charter`);
+    const payload: Record<string, unknown> = {
+      vision,
+      mission,
+      coreValues,
+      managementPolicy,
+      goals,
+      plans,
+      updatedBy: uid,
+      updatedByName: token.name || actor.email || "Management",
+      updatedAt: FieldValue.serverTimestamp(),
+    };
+    if (policyUrl) {
+      payload.policyUrl = policyUrl;
+      payload.policyPublicId = policyPublicId;
+      payload.policyFileName = policyFileName;
+    }
+
+    await ref.set(payload, { merge: true });
+    await db.collection(`organizations/${orgId}/auditLogs`).add({
+      actorUid: uid,
+      action: "organization.charter_updated",
+      targetId: "charter",
+      createdAt: FieldValue.serverTimestamp(),
+    });
+    return { success: true };
+  },
 };

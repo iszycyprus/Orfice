@@ -5,12 +5,13 @@ import { useRouter } from "next/navigation";
 import { loginUser, resetPassword } from "@/lib/firebase/auth";
 import { configured } from "@/lib/firebase/client";
 import { PasswordInput } from "@/components/password-input";
+import { BrandLogo } from "@/components/brand-logo";
 
 export default function LoginPage(){
  const router=useRouter(); const [email,setEmail]=useState(""); const [password,setPassword]=useState(""); const [error,setError]=useState(""); const [busy,setBusy]=useState(false); const [notice,setNotice]=useState(""); const [resetMode,setResetMode]=useState(false);
  async function submit(e:React.FormEvent){e.preventDefault();setBusy(true);setError("");setNotice("");try{await loginUser(email,password);router.push("/app");}catch(err:any){setError(err.message||"Unable to sign in.");}finally{setBusy(false);}}
  async function reset(e?:React.FormEvent){if(e)e.preventDefault();setError("");setNotice("");if(!email.trim()){setResetMode(true);setError("Enter your email address below to receive a password reset link.");return;}setBusy(true);try{await resetPassword(email);setNotice(`Password reset email sent to ${email.trim().toLowerCase()}. Check your inbox and spam folder.`);setResetMode(false);}catch(err:any){setError(err.message||"Could not send reset email.");}finally{setBusy(false);}}
- return <main className="shell"><div className="auth-card"><Link href="/" className="brand">ORF<span>F</span>ICE</Link><h1>{resetMode?"Reset your password":"Welcome back"}</h1><p className="muted">{resetMode?"Enter your account email and we'll send a Firebase password reset link.":"Sign in to continue to your workspace."}</p>
+ return <main className="shell"><div className="auth-card"><Link href="/" style={{display:"inline-flex",alignItems:"center"}}><BrandLogo height={34} /></Link><h1>{resetMode?"Reset your password":"Welcome back"}</h1><p className="muted">{resetMode?"Enter your account email and we'll send a Firebase password reset link.":"Sign in to continue to your workspace."}</p>
  {!configured&&<div className="error">Firebase is not configured. Add your Firebase web app settings to .env.local before signing in.</div>}
  {resetMode?(
   <form onSubmit={reset}>

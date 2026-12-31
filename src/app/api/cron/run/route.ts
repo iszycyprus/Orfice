@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { getAdminAuth, getAdminDb } from "@/lib/server/firebase-admin";
 import { dispatchOrgNotification, sendOrgEmail } from "@/lib/server/notify";
 import { checkRateLimit, getClientIp } from "@/lib/server/rate-limit";
+import { timingSafeMatches } from "@/lib/server/security";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -21,12 +22,12 @@ async function authorizeCronOrAdmin(request: Request): Promise<boolean> {
   const xSecret = request.headers.get("x-cron-secret")?.trim();
   const bearer = header.match(/^Bearer\s+(.+)$/i)?.[1]?.trim();
 
-  if (cronSecret && (bearer === cronSecret || xSecret === cronSecret)) {
+  if (cronSecret && (timingSafeMatches(bearer, cronSecret) || timingSafeMatches(xSecret, cronSecret))) {
     return true;
   }
 
   if (bearer) {
-    const token = await getAdminAuth().verifyIdToken(bearer).catch(() => null);
+    const token = await getAdminAuth().verifyIdToken(bearer, true).catch(() => null);
     if (token?.super_admin === true) return true;
   }
 

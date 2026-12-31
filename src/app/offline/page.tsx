@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { WifiOff, RefreshCw } from "lucide-react";
+import { BrandLogo } from "@/components/brand-logo";
 
 export default function OfflinePage() {
   return (
@@ -21,8 +22,8 @@ export default function OfflinePage() {
         >
           <WifiOff size={26} />
         </div>
-        <div className="brand" style={{ marginBottom: 8 }}>
-          ORF<span>F</span>ICE
+        <div style={{ display: "flex", justifyContent: "center", marginBottom: 10 }}>
+          <BrandLogo height={32} />
         </div>
         <h1 style={{ fontSize: 26, margin: "12px 0 8px" }}>You are currently offline</h1>
         <p className="muted" style={{ lineHeight: 1.6, margin: "0 0 24px" }}>

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { collection, doc, getDoc, getDocs, query, where } from "firebase/firestore";
 import { auth, db } from "@/lib/firebase/client";
 import {
@@ -11,6 +12,11 @@ import {
   reviewTask,
 } from "@/lib/firebase/callables";
 import { resolveActiveOrganization } from "@/lib/firebase/workspace";
+import {
+  computePeriodProductivity,
+  PERIOD_OPTIONS,
+  type PeriodKey,
+} from "@/lib/productivity";
 import { EmptyWorkspace } from "@/components/empty-workspace";
 
 type DatasetKey = "tasks" | "workforce" | "projects" | "departments" | "expenses" | "attendance" | "leave";
@@ -30,6 +36,11 @@ export default function IntelligenceCentrePage() {
   const [dataset, setDataset] = useState<DatasetKey>("tasks");
   const [statusFilter, setStatusFilter] = useState("all");
   const [deptFilter, setDeptFilter] = useState("all");
+
+  // Quarterly & Year Wrap selector
+  const currentYear = new Date().getFullYear();
+  const [reviewYear, setReviewYear] = useState(currentYear);
+  const [reviewPeriod, setReviewPeriod] = useState<PeriodKey>("YEAR");
 
   // Schedule form
   const [schedName, setSchedName] = useState("");
@@ -94,6 +105,22 @@ export default function IntelligenceCentrePage() {
   );
 
   // Company-wide metrics (100% real records)
+  const periodAnalytics = useMemo(
+    () =>
+      computePeriodProductivity({
+        year: reviewYear,
+        period: reviewPeriod,
+        members,
+        departments,
+        tasks,
+        attendance,
+        leaves,
+        expenses,
+        projects,
+      }),
+    [reviewYear, reviewPeriod, members, departments, tasks, attendance, leaves, expenses, projects]
+  );
+
   const activeMembers = members.filter((m) => m.status === "active");
   const completedTasks = tasks.filter((t) => t.status === "completed");
   const overdueTasks = useMemo(() => tasks.filter(isOverdue), [tasks, isOverdue]);
@@ -285,6 +312,90 @@ export default function IntelligenceCentrePage() {
         <div className="stat"><span className="muted">Pending approvals</span><strong>{totalPendingApprovals}</strong><span className="muted">{inReviewTasks.length} tasks · {pendingLeaves.length} leave · {pendingExpenses.length} expenses</span></div>
         <div className="stat"><span className="muted">Budget & spend</span><strong>{totalSpent.toLocaleString()}</strong><span className="muted">Budget: {totalBudget.toLocaleString()} · Expenses: {approvedExpenseTotal.toLocaleString()}</span></div>
       </div>
+
+      <section className="panel" style={{ marginTop: 20 }}>
+        <div className="section-head" style={{ flexWrap: "wrap", marginBottom: 14 }}>
+          <div>
+            <p className="muted" style={{ margin: 0, fontSize: 12 }}>QUARTERLY & YEAR-IN-REVIEW</p>
+            <h2 style={{ margin: "4px 0 0" }}>Workforce Productivity — {periodAnalytics.label}</h2>
+          </div>
+          <div className="row no-print" style={{ flexWrap: "wrap" }}>
+            <select
+              aria-label="Productivity review year"
+              value={reviewYear}
+              onChange={(e) => setReviewYear(Number(e.target.value))}
+              style={{ border: "1px solid #dce1ea", borderRadius: 10, padding: "8px 11px", background: "white" }}
+            >
+              {[currentYear - 2, currentYear - 1, currentYear, currentYear + 1].map((y) => (
+                <option key={y} value={y}>{y}</option>
+              ))}
+            </select>
+            {PERIOD_OPTIONS.map((opt) => (
+              <button
+                key={opt.key}
+                type="button"
+                className={reviewPeriod === opt.key ? "btn" : "btn secondary"}
+                style={{ padding: "8px 11px", fontSize: 12.5 }}
+                onClick={() => setReviewPeriod(opt.key)}
+              >
+                {opt.key === "YEAR" ? "Year Wrap" : opt.key}
+              </button>
+            ))}
+            <Link href="/app/leaderboard" className="btn secondary" style={{ padding: "8px 11px", fontSize: 12.5 }}>
+              Full Leaderboard →
+            </Link>
+          </div>
+        </div>
+
+        <div className="grid" style={{ gridTemplateColumns: "repeat(4, minmax(0, 1fr))", marginBottom: 14 }}>
+          <div className="stat">
+            <span className="muted">Points earned</span>
+            <strong>{periodAnalytics.summary.totalPointsEarned.toLocaleString()}</strong>
+            <span className="muted" style={{ fontSize: 12 }}>of {periodAnalytics.summary.totalPointsPossible.toLocaleString()} pts</span>
+          </div>
+          <div className="stat">
+            <span className="muted">On-time delivery</span>
+            <strong>{periodAnalytics.summary.onTimeRate}%</strong>
+            <span className="muted" style={{ fontSize: 12 }}>{periodAnalytics.summary.completedTasks}/{periodAnalytics.summary.totalTasks} tasks done</span>
+          </div>
+          <div className="stat">
+            <span className="muted">Hours & leave</span>
+            <strong>{periodAnalytics.summary.totalHoursWorked} hrs</strong>
+            <span className="muted" style={{ fontSize: 12 }}>{periodAnalytics.summary.shiftCount} shifts · {periodAnalytics.summary.leaveDaysApproved} leave day(s)</span>
+          </div>
+          <div className="stat">
+            <span className="muted">Top contributor</span>
+            <strong style={{ fontSize: 19 }}>{periodAnalytics.summary.topPerformer?.name || "—"}</strong>
+            <span className="muted" style={{ fontSize: 12 }}>
+              {periodAnalytics.summary.topPerformer
+                ? `★ ${periodAnalytics.summary.topPerformer.pointsEarned} pts · ${periodAnalytics.summary.topPerformer.completedTasks} task(s)`
+                : "Complete scored tasks to rank"}
+            </span>
+          </div>
+        </div>
+
+        <div className="grid" style={{ gridTemplateColumns: "repeat(4, minmax(0, 1fr))" }}>
+          {periodAnalytics.quarters.map((q) => (
+            <div
+              key={q.period}
+              style={{
+                border: reviewPeriod === q.period ? "2px solid #4263eb" : "1px solid var(--line)",
+                borderRadius: 12,
+                padding: 12,
+                background: reviewPeriod === q.period ? "#f4f7ff" : "white",
+              }}
+            >
+              <div className="row">
+                <b>{q.label} {reviewYear}</b>
+                <span className="pill" style={{ background: "#fff8eb", color: "#b54708" }}>★ {q.pointsEarned}</span>
+              </div>
+              <div className="muted" style={{ fontSize: 12, marginTop: 6 }}>
+                {q.completedTasks}/{q.totalTasks} done ({q.completionRate}%) · {q.onTimeRate}% on time · {q.hoursWorked} hrs
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
 
       <div className="grid" style={{ gridTemplateColumns: "minmax(0,1fr) minmax(0,1fr)", marginTop: 20 }}>
         <section className="panel">

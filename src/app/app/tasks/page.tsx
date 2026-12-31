@@ -8,14 +8,17 @@ import {
   createTask,
   reassignTask,
   reviewTask,
+  updateTaskPoints,
   updateTaskProgress,
 } from "@/lib/firebase/callables";
 import { resolveActiveOrganization } from "@/lib/firebase/workspace";
 import { uploadFilesToCloudinary } from "@/lib/firebase/uploads";
+import { DEFAULT_PRIORITY_POINTS, getTaskPoints } from "@/lib/productivity";
 import { EmptyWorkspace } from "@/components/empty-workspace";
 
 const progressValues = [0, 10, 25, 50, 75, 90, 100];
 const PAGE_SIZE = 10;
+const MANAGER_ROLES = new Set(["owner", "executive", "department_head", "team_lead", "project_manager"]);
 
 export default function TasksPage() {
   const [orgId, setOrgId] = useState("");
@@ -33,6 +36,9 @@ export default function TasksPage() {
   const [recurringInterval, setRecurringInterval] = useState<"none" | "daily" | "weekly" | "monthly">("none");
   const [dueAt, setDueAt] = useState("");
   const [priority, setPriority] = useState("normal");
+  const [points, setPoints] = useState(String(DEFAULT_PRIORITY_POINTS.normal));
+  const [pointsEdits, setPointsEdits] = useState<Record<string, string>>({});
+  const [isManager, setIsManager] = useState(false);
 
   // Filters & pagination
   const [search, setSearch] = useState("");
@@ -69,7 +75,7 @@ export default function TasksPage() {
 
   const load = useCallback(async () => {
     if (!db || !auth?.currentUser) return;
-    const { orgId: id } = await resolveActiveOrganization();
+    const { orgId: id, isSuperAdmin } = await resolveActiveOrganization();
     if (!id) {
       setLoaded(true);
       return;
@@ -81,6 +87,10 @@ export default function TasksPage() {
       getDocs(collection(db, "organizations", id, "departments")),
       getDocs(collection(db, "organizations", id, "projects")),
     ]);
+    const myUid = auth.currentUser.uid;
+    const myMemberDoc = m.docs.find((x) => x.id === myUid);
+    const myRole = myMemberDoc ? String(myMemberDoc.get("role") || "staff") : "staff";
+    setIsManager(isSuperAdmin || MANAGER_ROLES.has(myRole));
     setTasks(t.docs.map((x) => ({ id: x.id, ...x.data() })));
     setMembers(m.docs.filter((x) => x.data().status === "active").map((x) => ({ uid: x.id, ...x.data() })));
     setDepartments(d.docs.map((x) => ({ id: x.id, ...x.data() })));
@@ -114,10 +124,12 @@ export default function TasksPage() {
         recurringInterval,
         dueAt: dueAt || undefined,
         priority: priority as any,
+        points: Math.max(0, Math.min(1000, Number(points) || DEFAULT_PRIORITY_POINTS[priority] || 25)),
       });
       setTitle("");
       setDescription("");
       setAssigneeUids([]);
+      setPoints(String(DEFAULT_PRIORITY_POINTS[priority] || 25));
       setNotice("Task created and assigned.");
       await load();
     } catch (e: any) {
@@ -198,6 +210,27 @@ export default function TasksPage() {
     }
   }
 
+  async function handleSavePoints(taskId: string, fallbackPoints: number) {
+    const raw = pointsEdits[taskId];
+    const nextPoints = raw !== undefined ? Number(raw) : fallbackPoints;
+    if (!Number.isFinite(nextPoints) || nextPoints < 0 || nextPoints > 1000) {
+      setError("Task points must be between 0 and 1000.");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      await updateTaskPoints({ organizationId: orgId, taskId, points: Math.round(nextPoints) });
+      setNotice(`Task points updated to ${Math.round(nextPoints)} pts.`);
+      await load();
+    } catch (e: any) {
+      setError(e.message || "Could not update task points.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const projectMap = useMemo(() => new Map(projects.map((p) => [p.id, p.name])), [projects]);
   const memberMap = useMemo(() => new Map(members.map((m) => [m.uid, m.displayName || m.email])), [members]);
 
@@ -267,9 +300,28 @@ export default function TasksPage() {
             <div>
               <div className="field">
                 <label>Priority</label>
-                <select value={priority} onChange={(e) => setPriority(e.target.value)}>
-                  <option value="low">Low</option><option value="normal">Normal</option><option value="high">High</option><option value="urgent">Urgent</option>
+                <select
+                  value={priority}
+                  onChange={(e) => {
+                    const next = e.target.value;
+                    setPriority(next);
+                    setPoints(String(DEFAULT_PRIORITY_POINTS[next] ?? 25));
+                  }}
+                >
+                  <option value="low">Low (10 pts)</option><option value="normal">Normal (25 pts)</option><option value="high">High (50 pts)</option><option value="urgent">Urgent (100 pts)</option>
                 </select>
+              </div>
+              <div className="field">
+                <label>Task points (for leaderboard)</label>
+                <input
+                  type="number"
+                  min={0}
+                  max={1000}
+                  step={1}
+                  value={points}
+                  onChange={(e) => setPoints(e.target.value)}
+                  placeholder="25"
+                />
               </div>
               <div className="field">
                 <label>Recurrence</label>
@@ -329,6 +381,7 @@ export default function TasksPage() {
                 <span className="pill">{String(t.status).replaceAll("_", " ")}</span>
               </div>
               <div className="row" style={{ marginTop: 12, flexWrap: "wrap", justifyContent: "flex-start" }}>
+                <span className="pill" style={{ background: "#fff8eb", color: "#b54708" }}>★ {getTaskPoints(t)} pts</span>
                 <span className="muted">Progress: {t.progress}%</span>
                 <span className="muted">Priority: {t.priority}</span>
                 <span className="muted">Assignees: {(t.assigneeUids || []).map((u: string) => memberMap.get(u) || u).join(", ")}</span>
@@ -386,12 +439,33 @@ export default function TasksPage() {
               )}
 
               <div className="row" style={{ marginTop: 12, flexWrap: "wrap" }}>
-                <div className="row" style={{ justifyContent: "flex-start" }}>
+                <div className="row" style={{ justifyContent: "flex-start", flexWrap: "wrap" }}>
                   <select value={reassignTarget[t.id] || ""} onChange={(e) => setReassignTarget((x) => ({ ...x, [t.id]: e.target.value }))} style={{ border: "1px solid #dce1ea", borderRadius: 8, padding: "6px 9px", background: "white" }}>
                     <option value="">Reassign to…</option>
                     {members.map((m) => <option key={m.uid} value={m.uid}>{m.displayName || m.email}</option>)}
                   </select>
                   <button className="btn secondary" disabled={busy || !reassignTarget[t.id]} onClick={() => handleReassign(t.id)}>Reassign</button>
+                  {isManager && (
+                    <div className="row" style={{ justifyContent: "flex-start", gap: 6 }}>
+                      <input
+                        type="number"
+                        min={0}
+                        max={1000}
+                        aria-label={`Points for ${t.title}`}
+                        value={pointsEdits[t.id] ?? String(getTaskPoints(t))}
+                        onChange={(e) => setPointsEdits((x) => ({ ...x, [t.id]: e.target.value }))}
+                        style={{ width: 72, border: "1px solid #dce1ea", borderRadius: 8, padding: "6px 8px" }}
+                      />
+                      <button
+                        type="button"
+                        className="btn secondary"
+                        disabled={busy}
+                        onClick={() => handleSavePoints(t.id, getTaskPoints(t))}
+                      >
+                        Set pts
+                      </button>
+                    </div>
+                  )}
                 </div>
                 <button
                   type="button"

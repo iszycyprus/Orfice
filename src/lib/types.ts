@@ -150,3 +150,17 @@ export interface Department {
   description?: string;
   createdAt?: unknown;
 }
+
+export interface CompanyCharter {
+  vision: string;
+  mission: string;
+  coreValues: string;
+  managementPolicy: string;
+  goals: string;
+  plans: string;
+  policyUrl?: string;
+  policyPublicId?: string;
+  policyFileName?: string;
+  updatedByName?: string;
+  updatedAt?: unknown;
+}

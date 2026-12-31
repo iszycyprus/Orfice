@@ -50,6 +50,14 @@ service cloud.firestore {
     allow read: if isSuperAdmin() || (isMember(orgId) && (resource.data.memberUid == request.auth.uid || canPayOrgSalaries(orgId)));
     allow write: if false;
    }
+   match /suggestions/{id}{
+    allow read: if isSuperAdmin() || isHrSupervisor(orgId);
+    allow write: if false;
+   }
+   match /settings/{id}{
+    allow read: if isSuperAdmin() || isMember(orgId);
+    allow write: if false;
+   }
    match /documents/{id}{
     allow read: if isSuperAdmin() || isMember(orgId); allow write: if false;
     match /versions/{vid}{ allow read: if isSuperAdmin() || isMember(orgId); allow write: if false; }

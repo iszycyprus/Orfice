@@ -5,7 +5,7 @@ import Link from "next/link";
 import { collection, doc, getDoc, getDocs, query, where } from "firebase/firestore";
 import { auth, db } from "@/lib/firebase/client";
 import { resolveActiveOrganization } from "@/lib/firebase/workspace";
-import type { HrDocumentRecord, Member, OrgNotification, SalaryPaymentRecord } from "@/lib/types";
+import type { CompanyCharter, HrDocumentRecord, Member, OrgNotification, SalaryPaymentRecord } from "@/lib/types";
 
 export default function Dashboard() {
   const [org, setOrg] = useState<any>(null);
@@ -20,6 +20,7 @@ export default function Dashboard() {
   const [unreadNotifications, setUnreadNotifications] = useState<OrgNotification[]>([]);
   const [recentHrDocs, setRecentHrDocs] = useState<HrDocumentRecord[]>([]);
   const [latestSalary, setLatestSalary] = useState<SalaryPaymentRecord | null>(null);
+  const [charter, setCharter] = useState<CompanyCharter | null>(null);
   const [superAdmin, setSuperAdmin] = useState(false);
   const [error, setError] = useState("");
   const [loaded, setLoaded] = useState(false);
@@ -41,7 +42,7 @@ export default function Dashboard() {
           return;
         }
 
-        const [snap, myMemberSnap, mSnap, dSnap, tasksSnap, attSnap, bankSnap, notifSnap, hrSnap, salarySnap] =
+        const [snap, myMemberSnap, mSnap, dSnap, tasksSnap, attSnap, bankSnap, notifSnap, hrSnap, salarySnap, charterSnap] =
           await Promise.all([
             getDoc(doc(db, "organizations", orgId)),
             getDoc(doc(db, "organizations", orgId, "members", uid)),
@@ -61,9 +62,11 @@ export default function Dashboard() {
             getDocs(query(collection(db, "organizations", orgId, "salaryPayments"), where("memberUid", "==", uid))).catch(
               () => null
             ),
+            getDoc(doc(db, "organizations", orgId, "settings", "charter")).catch(() => null),
           ]);
 
         if (snap.exists()) setOrg({ id: orgId, ...snap.data() });
+        if (charterSnap?.exists()) setCharter(charterSnap.data() as CompanyCharter);
 
         const memberRows: Member[] = mSnap.docs.map((x) => ({
           uid: x.id,
@@ -195,6 +198,31 @@ export default function Dashboard() {
         <p className="error">
           {error} <Link href="/onboarding">Set up organisation</Link>
         </p>
+      )}
+
+      {(charter?.vision || charter?.mission) && (
+        <section className="panel" style={{ marginBottom: 18, background: "#f7f9ff", borderColor: "#d6e0ff" }}>
+          <div className="row" style={{ marginBottom: 8, flexWrap: "wrap" }}>
+            <span className="pill">COMPANY VISION & MISSION</span>
+            <Link href="/app/culture" style={{ fontSize: 13, fontWeight: 700, color: "#4263eb", textDecoration: "none" }}>
+              View Core Values, Policy, Goals & Plans →
+            </Link>
+          </div>
+          <div className="grid" style={{ gridTemplateColumns: "1fr 1fr" }}>
+            {charter.vision && (
+              <div>
+                <strong style={{ fontSize: 12, color: "#4d5870" }}>VISION</strong>
+                <p style={{ margin: "4px 0 0", fontSize: 14, lineHeight: 1.5 }}>{charter.vision}</p>
+              </div>
+            )}
+            {charter.mission && (
+              <div>
+                <strong style={{ fontSize: 12, color: "#4d5870" }}>MISSION</strong>
+                <p style={{ margin: "4px 0 0", fontSize: 14, lineHeight: 1.5 }}>{charter.mission}</p>
+              </div>
+            )}
+          </div>
+        </section>
       )}
 
       <div className="grid" style={{ gridTemplateColumns: "repeat(4, minmax(0, 1fr))" }}>

@@ -24,7 +24,7 @@ export async function POST(
 
     let token;
     try {
-      token = await getAdminAuth().verifyIdToken(match[1]);
+      token = await getAdminAuth().verifyIdToken(match[1], true);
     } catch {
       return NextResponse.json(
         { error: { code: "unauthenticated", message: "Your session expired. Sign in again." } },
@@ -47,7 +47,10 @@ export async function POST(
     if (err instanceof ActionError) {
       return NextResponse.json({ error: { code: err.code, message: err.message } }, { status: err.status });
     }
-    const message = err instanceof Error ? err.message : "Request failed.";
-    return NextResponse.json({ error: { code: "internal", message } }, { status: 500 });
+    console.error("[api/actions] unhandled error:", err);
+    return NextResponse.json(
+      { error: { code: "internal", message: "An unexpected server error occurred." } },
+      { status: 500 }
+    );
   }
 }

@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 import { getAdminAuth } from "@/lib/server/firebase-admin";
 import { checkRateLimit, getClientIp } from "@/lib/server/rate-limit";
+import { assertCanAccessMediaPath, sanitizeCloudinaryFolder } from "@/lib/server/security";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -14,15 +15,14 @@ export async function POST(request: Request) {
     if (!match) {
       return NextResponse.json({ error: { message: "Sign in is required." } }, { status: 401 });
     }
-    let uid = "";
+    let decoded;
     try {
-      const decoded = await getAdminAuth().verifyIdToken(match[1]);
-      uid = decoded.uid;
+      decoded = await getAdminAuth().verifyIdToken(match[1], true);
     } catch {
       return NextResponse.json({ error: { message: "Your session expired. Sign in again." } }, { status: 401 });
     }
 
-    const limitRes = checkRateLimit(`upload:${uid}:${getClientIp(request)}`, 30, 60_000);
+    const limitRes = checkRateLimit(`upload:${decoded.uid}:${getClientIp(request)}`, 30, 60_000);
     if (!limitRes.allowed) {
       return NextResponse.json(
         { error: { message: "Upload rate limit reached. Please wait a minute." } },
@@ -48,8 +48,16 @@ export async function POST(request: Request) {
     }
 
     const body = await request.json().catch(() => ({}));
-    const folder =
-      typeof body?.folder === "string" && body.folder.trim() ? body.folder.trim().slice(0, 120) : "orfice";
+    let folder = "orfice";
+    try {
+      folder = sanitizeCloudinaryFolder(body?.folder);
+    } catch {
+      return NextResponse.json({ error: { message: "Invalid upload folder path." } }, { status: 400 });
+    }
+    const allowed = await assertCanAccessMediaPath(folder, decoded);
+    if (!allowed) {
+      return NextResponse.json({ error: { message: "You are not authorized to upload to this folder." } }, { status: 403 });
+    }
     const deliveryType = body?.private === true ? "authenticated" : "upload";
 
     if (apiKey && apiSecret) {

@@ -25,6 +25,19 @@ export const TOUR_STEPS: TourStep[] = [
     keywords: ["overview", "home", "dashboard", "workspace", "status", "start"],
   },
   {
+    id: "culture",
+    route: "/app/culture",
+    label: "Vision & Policy",
+    title: "Company Vision, Mission & Policies",
+    audience: "Everyone",
+    summary: "Always-visible company charter containing vision, mission, core values, management policy, goals, and strategic plans.",
+    capabilities: [
+      "All staff can read vision, mission, core values, goals, and download the management policy handbook",
+      "Owners, Executives, and HR Admins can publish or update the charter anytime",
+    ],
+    keywords: ["vision", "mission", "core values", "values", "charter", "management policy", "goals", "plans", "handbook"],
+  },
+  {
     id: "intelligence",
     route: "/app/intelligence",
     label: "Intelligence",
@@ -37,6 +50,20 @@ export const TOUR_STEPS: TourStep[] = [
       "Build filtered custom reports, print PDF summaries, or schedule recurring reports",
     ],
     keywords: ["intelligence", "report", "csv", "analytics", "kpi", "approval", "overdue", "schedule", "metric"],
+  },
+  {
+    id: "leaderboard",
+    route: "/app/leaderboard",
+    label: "Leaderboard",
+    title: "Company Leaderboard & Year Wrap",
+    audience: "Everyone",
+    summary: "Track Q1, Q2, Q3, Q4, and Full Year Wrap productivity rankings based on task points, on-time delivery, and hours worked.",
+    capabilities: [
+      "Everyone can see the company podium, their personal rank, and department standings",
+      "Filter by Q1, Q2, Q3, Q4, or Full Year Wrap across years",
+      "Export period standings as CSV or print PDF summaries",
+    ],
+    keywords: ["leaderboard", "rank", "points", "quarter", "q1", "q2", "q3", "q4", "year wrap", "productive", "top staff", "winner"],
   },
   {
     id: "tasks",
@@ -133,6 +160,20 @@ export const TOUR_STEPS: TourStep[] = [
       "Group staff and assign department-wide tasks or expense tracking",
     ],
     keywords: ["department", "team", "structure", "division", "unit"],
+  },
+  {
+    id: "suggestions",
+    route: "/app/suggestions",
+    label: "Suggestions",
+    title: "Anonymous Suggestion Box",
+    audience: "All Staff & Management",
+    summary: "Submit honest workplace feedback 100% anonymously. Management is automatically notified without ever seeing who sent it.",
+    capabilities: [
+      "Staff: Submit anonymous suggestions with zero identity metadata stored",
+      "Management: Receive instant bell, email, and push alerts when new anonymous suggestions arrive",
+      "Management: Review, categorize, and track status from New to Implemented",
+    ],
+    keywords: ["suggestion", "anonymous", "feedback", "box", "speak up", "complaint", "whistleblow", "idea"],
   },
   {
     id: "suite",

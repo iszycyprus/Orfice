@@ -15,6 +15,7 @@ import { projectActionHandlers } from "./actions-projects";
 import { operationsActionHandlers } from "./actions-operations";
 import { moduleActionHandlers } from "./actions-modules";
 import { payrollActionHandlers } from "./actions-payroll";
+import { suggestionActionHandlers } from "./actions-suggestions";
 
 export { ActionError, type ActionContext, type Role };
 
@@ -662,6 +663,11 @@ export const actionHandlers: Record<string, (ctx: ActionContext) => Promise<unkn
     const recurringInterval = ["none", "daily", "weekly", "monthly"].includes(data?.recurringInterval)
       ? data.recurringInterval
       : "none";
+    const defaultPointsByPriority: Record<string, number> = { low: 10, normal: 25, high: 50, urgent: 100 };
+    const rawPoints = data?.points !== undefined && data?.points !== "" ? Number(data.points) : NaN;
+    const points = Number.isFinite(rawPoints)
+      ? Math.max(0, Math.min(1000, Math.round(rawPoints)))
+      : defaultPointsByPriority[priority] ?? 25;
     const ref = db.collection(`organizations/${orgId}/tasks`).doc();
     await ref.create({
       title,
@@ -672,6 +678,7 @@ export const actionHandlers: Record<string, (ctx: ActionContext) => Promise<unkn
       milestoneId,
       recurringInterval,
       priority,
+      points,
       createdBy: uid,
       progress: 0,
       status: "open",
@@ -826,6 +833,7 @@ export const actionHandlers: Record<string, (ctx: ActionContext) => Promise<unkn
         milestoneId: taskData.milestoneId || null,
         recurringInterval: interval,
         priority: taskData.priority || "normal",
+        points: typeof taskData.points === "number" ? taskData.points : 25,
         createdBy: taskData.createdBy || uid,
         previousTaskId: taskId,
         progress: 0,
@@ -1027,4 +1035,5 @@ export const actionHandlers: Record<string, (ctx: ActionContext) => Promise<unkn
   ...operationsActionHandlers,
   ...moduleActionHandlers,
   ...payrollActionHandlers,
+  ...suggestionActionHandlers,
 };

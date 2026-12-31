@@ -7,6 +7,8 @@ import { buildPartlyFilledHrTemplate } from "../src/lib/hr-templates";
 import { matchGuideTopic, TOUR_STEPS } from "../src/lib/tour-steps";
 import { checkRateLimit } from "../src/lib/server/rate-limit";
 import { hashSubscriptionEndpoint } from "../src/lib/server/push";
+import { computePeriodProductivity, getPeriodRange, getTaskPoints } from "../src/lib/productivity";
+import { sanitizeCloudinaryFolder, timingSafeMatches } from "../src/lib/server/security";
 
 function mockToken(overrides: Partial<DecodedIdToken> = {}): DecodedIdToken {
   return {
@@ -115,6 +117,10 @@ test("actionHandlers registers all expected ORFICE platform and module actions",
     "markNotificationRead",
     "savePushSubscription",
     "removePushSubscription",
+    "updateTaskPoints",
+    "submitAnonymousSuggestion",
+    "updateSuggestionStatus",
+    "updateCompanyCharter",
   ];
 
   for (const name of expectedActions) {
@@ -207,11 +213,16 @@ test("buildPartlyFilledHrTemplate pre-fills appointment letter, query, and paysl
 });
 
 test("TOUR_STEPS covers core workspace routes and matchGuideTopic resolves intent", () => {
-  assert.equal(TOUR_STEPS.length, 9);
+  assert.equal(TOUR_STEPS.length, 12);
   assert.ok(TOUR_STEPS.some((s) => s.route === "/app/payroll"));
+  assert.ok(TOUR_STEPS.some((s) => s.route === "/app/leaderboard"));
+  assert.ok(TOUR_STEPS.some((s) => s.route === "/app/suggestions"));
+  assert.ok(TOUR_STEPS.some((s) => s.route === "/app/culture"));
   assert.equal(matchGuideTopic("how do i upload my bank account and pay salaries").step.route, "/app/payroll");
   assert.equal(matchGuideTopic("how to clock in and apply for leave").step.route, "/app/operations");
   assert.equal(matchGuideTopic("where do I review tasks and submit evidence").step.route, "/app/tasks");
+  assert.equal(matchGuideTopic("show q1 leaderboard points ranking").step.route, "/app/leaderboard");
+  assert.equal(matchGuideTopic("send anonymous suggestion feedback box").step.route, "/app/suggestions");
 });
 
 test("checkRateLimit enforces sliding-window caps and resets after window", () => {
@@ -230,4 +241,67 @@ test("hashSubscriptionEndpoint produces deterministic fixed-length document IDs"
   const h2 = hashSubscriptionEndpoint("https://fcm.googleapis.com/fcm/send/abc123");
   assert.equal(h1, h2);
   assert.equal(h1.length, 40);
+});
+
+test("productivity engine ranks staff by task points across Q1-Q4 and Year Wrap", () => {
+  const q1 = getPeriodRange(2026, "Q1");
+  assert.equal(q1.label, "Q1 2026");
+  assert.equal(getTaskPoints({ priority: "urgent" }), 100);
+  assert.equal(getTaskPoints({ priority: "low", points: 40 }), 40);
+
+  const result = computePeriodProductivity({
+    year: 2026,
+    period: "YEAR",
+    members: [
+      { uid: "u1", displayName: "Ada", email: "ada@co.com", role: "staff", status: "active", departmentId: "d1" },
+      { uid: "u2", displayName: "Ben", email: "ben@co.com", role: "staff", status: "active", departmentId: "d1" },
+    ],
+    departments: [{ id: "d1", name: "Operations" }],
+    tasks: [
+      {
+        id: "t1",
+        status: "completed",
+        priority: "normal",
+        points: 80,
+        departmentId: "d1",
+        assigneeUids: ["u1"],
+        dueAt: "2026-02-15T00:00:00Z",
+        reviewedAt: "2026-02-10T00:00:00Z",
+      },
+      {
+        id: "t2",
+        status: "completed",
+        priority: "normal",
+        points: 30,
+        departmentId: "d1",
+        assigneeUids: ["u2"],
+        dueAt: "2026-05-15T00:00:00Z",
+        reviewedAt: "2026-05-12T00:00:00Z",
+      },
+    ],
+    attendance: [
+      { uid: "u1", clockInAt: "2026-02-02T09:00:00Z", durationMinutes: 480 },
+      { uid: "u2", clockInAt: "2026-05-02T09:00:00Z", durationMinutes: 300 },
+    ],
+    now: new Date("2026-12-31T00:00:00Z"),
+  });
+
+  assert.equal(result.summary.totalPointsEarned, 110);
+  assert.equal(result.summary.completedTasks, 2);
+  assert.equal(result.summary.onTimeRate, 100);
+  assert.equal(result.leaderboard[0].uid, "u1");
+  assert.equal(result.leaderboard[0].rank, 1);
+  assert.equal(result.leaderboard[0].pointsEarned, 80);
+  assert.equal(result.leaderboard[1].uid, "u2");
+  assert.equal(result.quarters[0].pointsEarned, 80); // Q1
+  assert.equal(result.quarters[1].pointsEarned, 30); // Q2
+});
+
+test("security helpers enforce timing-safe comparison and block folder traversal", () => {
+  assert.equal(timingSafeMatches("secret-abc", "secret-abc"), true);
+  assert.equal(timingSafeMatches("secret-abc", "secret-abd"), false);
+  assert.equal(timingSafeMatches("", "secret-abc"), false);
+  assert.equal(sanitizeCloudinaryFolder("orfice/org1/tasks/t1"), "orfice/org1/tasks/t1");
+  assert.throws(() => sanitizeCloudinaryFolder("orfice/../secret"));
+  assert.throws(() => sanitizeCloudinaryFolder("orfice/org1&type=upload"));
 });

@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 import { getAdminAuth } from "@/lib/server/firebase-admin";
 import { checkRateLimit, getClientIp } from "@/lib/server/rate-limit";
+import { assertCanAccessMediaPath } from "@/lib/server/security";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -14,7 +15,7 @@ export async function GET(request: Request) {
     if (!match) {
       return NextResponse.json({ error: { message: "Sign in is required." } }, { status: 401 });
     }
-    const token = await getAdminAuth().verifyIdToken(match[1]).catch(() => null);
+    const token = await getAdminAuth().verifyIdToken(match[1], true).catch(() => null);
     if (!token) {
       return NextResponse.json({ error: { message: "Invalid session." } }, { status: 401 });
     }
@@ -29,8 +30,12 @@ export async function GET(request: Request) {
     const resourceType = ["image", "raw", "video"].includes(searchParams.get("resourceType") || "")
       ? (searchParams.get("resourceType") as string)
       : "image";
-    if (!publicId || publicId.length > 260) {
-      return NextResponse.json({ error: { message: "Missing publicId." } }, { status: 400 });
+    if (!publicId || publicId.length > 260 || publicId.includes("..")) {
+      return NextResponse.json({ error: { message: "Invalid publicId." } }, { status: 400 });
+    }
+    const allowed = await assertCanAccessMediaPath(publicId, token);
+    if (!allowed) {
+      return NextResponse.json({ error: { message: "You are not authorized to view this asset." } }, { status: 403 });
     }
 
     const cloudName = process.env.CLOUDINARY_CLOUD_NAME?.trim();

@@ -32,6 +32,8 @@ test("firestore.rules denies direct client writes on privileged collections", ()
     "bankAccounts",
     "hrDocuments",
     "salaryPayments",
+    "suggestions",
+    "settings",
     "documents",
     "kbArticles",
     "crmDeals",
